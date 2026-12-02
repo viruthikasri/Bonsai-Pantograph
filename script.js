@@ -54,6 +54,11 @@ const movementVectors = {
 	right: [1, 0]
 };
 const movementSpeed = 190;
+const pondLayouts = [
+	{ x: .75, y: .35, radiusX: .13, radiusY: .115 },
+	{ x: .32, y: .76, radiusX: .085, radiusY: .075 }
+];
+let currentTerrain = "";
 
 function showGame(isPlaying) {
 	welcome.classList.toggle("hidden", isPlaying);
@@ -128,15 +133,99 @@ function activeMovementDirections() {
 	return directions;
 }
 
+function terrainFeatures() {
+	const shortSide = Math.min(worldSize.width, worldSize.height);
+	const ponds = pondLayouts.map((pond) => ({
+		x: worldSize.width * pond.x,
+		y: worldSize.height * pond.y,
+		radiusX: worldSize.width * pond.radiusX,
+		radiusY: worldSize.height * pond.radiusY
+	}));
+	const platforms = [
+		{ x: .625, y: .35 }, { x: .672, y: .35 }, { x: .719, y: .35 },
+		{ x: .766, y: .35 }, { x: .813, y: .35 }, { x: .86, y: .35 },
+		{ x: .907, y: .35 }, { x: .25, y: .76 }, { x: .29, y: .76 },
+		{ x: .33, y: .76 }, { x: .37, y: .76 }, { x: .41, y: .76 }
+	].map((platform, index) => ({
+		x: worldSize.width * platform.x,
+		y: worldSize.height * platform.y,
+		radiusX: shortSide * (index < 7 ? .032 : .029),
+		radiusY: shortSide * .026
+	}));
+	return { ponds, platforms };
+}
+
+function isOnPlatform(x, y) {
+	const { platforms } = terrainFeatures();
+	return platforms.some((platform) => {
+		const dx = (x - platform.x) / platform.radiusX;
+		const dy = (y - platform.y) / platform.radiusY;
+		return dx * dx + dy * dy <= 1;
+	});
+}
+
+function isBlockedByPond(x, y) {
+	const { ponds } = terrainFeatures();
+	return ponds.some((pond) => {
+		const dx = (x - pond.x) / pond.radiusX;
+		const dy = (y - pond.y) / pond.radiusY;
+		return dx * dx + dy * dy < .88;
+	}) && !isOnPlatform(x, y);
+}
+
+function movePlayerBy(deltaX, deltaY) {
+	const playerBounds = player.getBoundingClientRect();
+	const footX = playerPosition.x + playerBounds.width / 2;
+	const footY = worldSize.height - playerPosition.y - 3;
+	const maxX = worldSize.width - playerBounds.width - 4;
+	const maxY = worldSize.height - playerBounds.height - 4;
+	const nextX = Math.max(4, Math.min(playerPosition.x + deltaX, maxX));
+	const nextY = Math.max(4, Math.min(playerPosition.y + deltaY, maxY));
+	const actualX = nextX - playerPosition.x;
+	const actualY = nextY - playerPosition.y;
+	const blocked = isBlockedByPond(footX + actualX, footY - actualY);
+
+	if (!blocked) {
+		playerPosition.x = nextX;
+		playerPosition.y = nextY;
+	} else {
+		if (!isBlockedByPond(footX + actualX, footY)) playerPosition.x = nextX;
+		if (!isBlockedByPond(footX, footY - actualY)) playerPosition.y = nextY;
+	}
+	layoutPlayer();
+	updateTerrainFeedback(blocked);
+}
+
+function updateTerrainFeedback(blocked = false) {
+	const playerBounds = player.getBoundingClientRect();
+	const footX = playerPosition.x + playerBounds.width / 2;
+	const footY = worldSize.height - playerPosition.y - 3;
+	const onPlatform = isOnPlatform(footX, footY);
+	player.classList.toggle("is-on-platform", onPlatform);
+
+	const nearPond = terrainFeatures().ponds.some((pond) => {
+		const dx = (footX - pond.x) / (pond.radiusX * 1.18);
+		const dy = (footY - pond.y) / (pond.radiusY * 1.18);
+		return dx * dx + dy * dy <= 1;
+	});
+	const terrain = onPlatform
+		? "On the stepping stones — carefully across."
+		: blocked || nearPond
+			? "Pond ahead — follow the stepping stones."
+			: "";
+	player.classList.toggle("near-pond", nearPond);
+	if (terrain && terrain !== currentTerrain) gardenMessage.textContent = terrain;
+	if (!terrain && currentTerrain) gardenMessage.textContent = "Every little leaf counts.";
+	currentTerrain = terrain;
+}
+
 function movePlayerStep(direction, distance = 20) {
 	layoutPlayer();
 	const [horizontal, vertical] = movementVectors[direction];
 	const magnitude = Math.hypot(horizontal, vertical);
-	playerPosition.x += horizontal * distance / magnitude;
-	playerPosition.y += vertical * distance / magnitude;
+	movePlayerBy(horizontal * distance / magnitude, vertical * distance / magnitude);
 	if (horizontal < 0) player.classList.add("player--facing-left");
 	if (horizontal > 0) player.classList.remove("player--facing-left");
-	layoutPlayer();
 
 	player.classList.add("is-walking");
 	startPlayerMovement();
@@ -185,9 +274,7 @@ function updatePlayerMovement(timestamp) {
 	player.classList.add("is-walking");
 
 	const distance = movementSpeed * elapsed / magnitude;
-	playerPosition.x += horizontal * distance;
-	playerPosition.y += vertical * distance;
-	layoutPlayer();
+	movePlayerBy(horizontal * distance, vertical * distance);
 	updateCamera(elapsed);
 	lastMovementFrame = timestamp;
 	movementFrame = window.requestAnimationFrame(updatePlayerMovement);
@@ -267,7 +354,9 @@ function drawEnvironment() {
 	context.fill();
 	context.restore();
 
+	drawTerrainAreas(width, height);
 	drawGardenPath(width, height);
+	drawPonds();
 
 	const trees = [
 		[.07, .62, .58], [.16, .36, .45], [.39, .33, .52], [.54, .65, .43],
@@ -283,6 +372,133 @@ function drawEnvironment() {
 	drawGardenFlowers(width, height, random);
 	drawGrassTufts(width, height, random);
 	drawForestMushrooms(width, height, random);
+	drawSteppingPlatforms();
+}
+
+function drawTerrainAreas(width, height) {
+	const areas = [
+		{ x: .23, y: .2, rx: .18, ry: .12, color: "rgba(132, 151, 105, .2)" },
+		{ x: .44, y: .55, rx: .2, ry: .17, color: "rgba(114, 139, 93, .18)" },
+		{ x: .82, y: .81, rx: .19, ry: .12, color: "rgba(174, 159, 117, .18)" },
+		{ x: .12, y: .72, rx: .13, ry: .1, color: "rgba(153, 165, 121, .18)" }
+	];
+	areas.forEach((area, index) => {
+		const x = width * area.x;
+		const y = height * area.y;
+		context.save();
+		context.fillStyle = area.color;
+		context.beginPath();
+		context.ellipse(x, y, width * area.rx, height * area.ry, index % 2 ? -.16 : .12, 0, Math.PI * 2);
+		context.fill();
+		context.strokeStyle = "rgba(95, 119, 80, .12)";
+		context.lineWidth = Math.max(2, Math.min(width, height) * .006);
+		context.stroke();
+		context.restore();
+	});
+
+	const cloverGlades = [
+		[.2, .47, .09, .07], [.49, .15, .12, .06], [.61, .8, .1, .055]
+	];
+	cloverGlades.forEach(([x, y, rx, ry]) => {
+		context.save();
+		context.globalAlpha = .17;
+		context.fillStyle = "#71845d";
+		context.beginPath();
+		context.ellipse(width * x, height * y, width * rx, height * ry, .08, 0, Math.PI * 2);
+		context.fill();
+		context.restore();
+	});
+}
+
+function isWaterPoint(x, y) {
+	return pondLayouts.some((pond) => {
+		const dx = (x - worldSize.width * pond.x) / (worldSize.width * pond.radiusX);
+		const dy = (y - worldSize.height * pond.y) / (worldSize.height * pond.radiusY);
+		return dx * dx + dy * dy < 1;
+	});
+}
+
+function drawPonds() {
+	const { ponds } = terrainFeatures();
+	ponds.forEach((pond, index) => {
+		context.save();
+		context.fillStyle = "rgba(65, 81, 61, .16)";
+		context.beginPath();
+		context.ellipse(pond.x, pond.y + pond.radiusY * .13, pond.radiusX * 1.08, pond.radiusY * 1.08, -.08, 0, Math.PI * 2);
+		context.fill();
+
+		context.fillStyle = "#99a27e";
+		context.beginPath();
+		context.ellipse(pond.x, pond.y, pond.radiusX * 1.08, pond.radiusY * 1.1, -.08, 0, Math.PI * 2);
+		context.fill();
+
+		const water = context.createRadialGradient(
+			pond.x - pond.radiusX * .3, pond.y - pond.radiusY * .36, 2,
+			pond.x, pond.y, Math.max(pond.radiusX, pond.radiusY)
+		);
+		water.addColorStop(0, "#b8d1c0");
+		water.addColorStop(.62, "#85aaa0");
+		water.addColorStop(1, "#668d84");
+		context.fillStyle = water;
+		context.beginPath();
+		context.ellipse(pond.x, pond.y, pond.radiusX, pond.radiusY, -.08, 0, Math.PI * 2);
+		context.fill();
+
+		context.strokeStyle = "rgba(238, 239, 209, .58)";
+		context.lineWidth = Math.max(2, pond.radiusY * .035);
+		context.beginPath();
+		context.ellipse(pond.x, pond.y, pond.radiusX * .86, pond.radiusY * .78, -.08, .12, Math.PI * .83);
+		context.stroke();
+		context.beginPath();
+		context.ellipse(pond.x + pond.radiusX * .16, pond.y + pond.radiusY * .1, pond.radiusX * .46, pond.radiusY * .28, .12, .2, Math.PI * .88);
+		context.stroke();
+
+		drawLilyPad(pond.x - pond.radiusX * .42, pond.y - pond.radiusY * .16, pond.radiusX * .16, "#758f67");
+		drawLilyPad(pond.x + pond.radiusX * .4, pond.y + pond.radiusY * .32, pond.radiusX * .12, "#87986a");
+		if (!index) drawLilyPad(pond.x + pond.radiusX * .06, pond.y - pond.radiusY * .55, pond.radiusX * .1, "#84996e");
+		context.restore();
+	});
+}
+
+function drawLilyPad(x, y, size, color) {
+	context.fillStyle = color;
+	context.beginPath();
+	context.moveTo(x, y);
+	context.arc(x, y, size, .38, Math.PI * 1.82);
+	context.closePath();
+	context.fill();
+	context.strokeStyle = "rgba(232, 235, 199, .5)";
+	context.lineWidth = Math.max(1, size * .08);
+	context.beginPath();
+	context.moveTo(x, y);
+	context.lineTo(x + size * .85, y - size * .52);
+	context.stroke();
+}
+
+function drawSteppingPlatforms() {
+	const { platforms } = terrainFeatures();
+	platforms.forEach((platform, index) => {
+		context.save();
+		context.fillStyle = "rgba(55, 66, 52, .22)";
+		context.beginPath();
+		context.ellipse(platform.x, platform.y + platform.radiusY * .3, platform.radiusX * 1.06, platform.radiusY * 1.05, -.08, 0, Math.PI * 2);
+		context.fill();
+
+		context.fillStyle = index % 3 === 0 ? "#7a806e" : "#8a8c77";
+		context.beginPath();
+		context.ellipse(platform.x, platform.y, platform.radiusX, platform.radiusY, -.08, 0, Math.PI * 2);
+		context.fill();
+		context.fillStyle = index % 2 ? "#b9b49b" : "#c3bca1";
+		context.beginPath();
+		context.ellipse(platform.x, platform.y - platform.radiusY * .2, platform.radiusX * .88, platform.radiusY * .77, -.08, 0, Math.PI * 2);
+		context.fill();
+		context.fillStyle = "rgba(103, 128, 86, .65)";
+		context.beginPath();
+		context.ellipse(platform.x - platform.radiusX * .34, platform.y - platform.radiusY * .24, platform.radiusX * .2, platform.radiusY * .1, -.3, 0, Math.PI * 2);
+		context.ellipse(platform.x + platform.radiusX * .27, platform.y + platform.radiusY * .28, platform.radiusX * .14, platform.radiusY * .08, .3, 0, Math.PI * 2);
+		context.fill();
+		context.restore();
+	});
 }
 
 function createGardenRandom(seed) {
@@ -363,6 +579,7 @@ function drawGardenPlants(width, height, random) {
 	for (let index = 0; index < 22; index += 1) {
 		const x = width * (.04 + random() * .92);
 		const y = height * (.08 + random() * .84);
+		if (isWaterPoint(x, y)) continue;
 		const size = 8 + random() * 18;
 		const green = random() > .5 ? "#728763" : "#89966d";
 		context.save();
@@ -390,6 +607,7 @@ function drawGardenRocks(width, height, random) {
 	for (let index = 0; index < 30; index += 1) {
 		const x = width * (.025 + random() * .95);
 		const y = height * (.1 + random() * .82);
+		if (isWaterPoint(x, y)) continue;
 		const size = 5 + random() * 15;
 		context.save();
 		context.globalAlpha = .54;
@@ -416,6 +634,7 @@ function drawGardenFlowers(width, height, random) {
 	for (let index = 0; index < 56; index += 1) {
 		const x = width * (.025 + random() * .95);
 		const y = height * (.08 + random() * .86);
+		if (isWaterPoint(x, y)) continue;
 		const size = 2.5 + random() * 3.2;
 		const color = flowerColors[Math.floor(random() * flowerColors.length)];
 		context.save();
@@ -456,6 +675,7 @@ function drawGrassTufts(width, height, random) {
 	for (let index = 0; index < 180; index += 1) {
 		const x = width * (.015 + random() * .97);
 		const y = height * (.035 + random() * .92);
+		if (isWaterPoint(x, y)) continue;
 		const size = 4 + random() * 8;
 		context.globalAlpha = .26 + random() * .2;
 		context.strokeStyle = index % 2 ? "#526f4d" : "#8d986e";
@@ -479,6 +699,7 @@ function drawForestMushrooms(width, height, random) {
 	patches.forEach(([patchX, patchY], patchIndex) => {
 		const x = width * patchX;
 		const y = height * patchY;
+		if (isWaterPoint(x, y)) return;
 		const size = 8 + random() * 5;
 		context.save();
 		context.globalAlpha = .78;
@@ -582,6 +803,7 @@ function growTree(event) {
 	});
 	growthCount.textContent = `${leaves.length} ${leaves.length === 1 ? "leaf" : "leaves"} grown`;
 	gardenMessage.textContent = leaves.length >= 12 ? "Look at your little canopy." : "Every little leaf counts.";
+	currentTerrain = "";
 	gardenHint.classList.add("hidden");
 	drawBonsai();
 }
