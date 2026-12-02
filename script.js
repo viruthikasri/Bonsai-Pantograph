@@ -3,6 +3,8 @@ const game = document.querySelector("#game");
 const playButton = document.querySelector("#play-button");
 const homeButton = document.querySelector("#home-button");
 const resetButton = document.querySelector("#reset-button");
+const levelCompletePanel = document.querySelector("#level-complete");
+const playAgainButton = document.querySelector("#play-again-button");
 const garden = document.querySelector("#garden");
 const world = document.querySelector("#garden-world");
 const canvas = document.querySelector("#bonsai-canvas");
@@ -88,9 +90,10 @@ let playerScore = 0;
 let playerHealth = maximumHealth;
 let invulnerableUntil = 0;
 let damageTimer;
+let levelComplete = false;
 const pondLayouts = [
-	{ x: .75, y: .35, radiusX: .13, radiusY: .115 },
-	{ x: .32, y: .76, radiusX: .085, radiusY: .075 }
+	{ x: .53, y: .22, radiusX: .075, radiusY: .055 },
+	{ x: .79, y: .82, radiusX: .055, radiusY: .045 }
 ];
 let currentTerrain = "";
 
@@ -119,8 +122,8 @@ function layoutPlayer() {
 	const playerBounds = player.getBoundingClientRect();
 	if (!playerPosition) {
 		playerPosition = {
-			x: width * .12,
-			y: height / 2 - playerBounds.height / 2
+			x: width * .08,
+			y: height * .42 - playerBounds.height * .165
 		};
 	}
 	playerPosition.x = Math.max(4, Math.min(playerPosition.x, width - playerBounds.width - 4));
@@ -177,23 +180,18 @@ function terrainFeatures() {
 		angle: 0
 	}));
 	const platforms = [
-		{ x: .625, y: .35 }, { x: .672, y: .35 }, { x: .719, y: .35 },
-		{ x: .766, y: .35 }, { x: .813, y: .35 }, { x: .86, y: .35 },
-		{ x: .907, y: .35 }, { x: .25, y: .76 }, { x: .29, y: .76 },
-		{ x: .33, y: .76 }, { x: .37, y: .76 }, { x: .41, y: .76 }
-	].map((platform, index) => ({
+		{ x: .47, y: .22 }, { x: .49, y: .22 }, { x: .51, y: .22 },
+		{ x: .53, y: .22 }, { x: .55, y: .22 }, { x: .57, y: .22 }
+	].map((platform) => ({
 		x: worldSize.width * platform.x,
 		y: worldSize.height * platform.y,
-		radiusX: shortSide * (index < 7 ? .032 : .029),
-		radiusY: shortSide * .026,
+		radiusX: shortSide * .025,
+		radiusY: shortSide * .02,
 		angle: -.08
 	}));
 	const obstacles = [
-		{ type: "boulder", x: .23, y: .25, size: .035 },
-		{ type: "log", x: .48, y: .53, length: .075, thickness: .018, angle: -.28 },
-		{ type: "thorn", x: .13, y: .71, size: .035 },
-		{ type: "stump", x: .55, y: .88, size: .03 },
-		{ type: "boulder", x: .95, y: .57, size: .03 }
+		{ type: "boulder", x: .38, y: .57, size: .024 },
+		{ type: "boulder", x: .68, y: .63, size: .022 }
 	].map((obstacle) => ({
 		...obstacle,
 		x: worldSize.width * obstacle.x,
@@ -476,7 +474,7 @@ function collectNearbyItems(features) {
 }
 
 function movePlayerBy(deltaX, deltaY) {
-	if (playerHealth <= 0) return;
+	if (playerHealth <= 0 || levelComplete) return;
 	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
 	const features = terrainFeatures();
 	const stepCount = Math.max(1, Math.ceil(Math.hypot(deltaX, deltaY) / 2));
@@ -518,8 +516,37 @@ function movePlayerBy(deltaX, deltaY) {
 		collectNearbyItems(features);
 	}
 	layoutPlayer();
+	if (hasReachedFinish()) {
+		completeLevel();
+		return;
+	}
 	updateTerrainFeedback(blockedReason, blockedObstacle, features);
 	if (damagingObstacle) takeDamage();
+}
+
+function getFinishPoint() {
+	return {
+		x: worldSize.width * .92,
+		y: worldSize.height * .58,
+		radiusX: worldSize.width * .035,
+		radiusY: worldSize.height * .04
+	};
+}
+
+function hasReachedFinish() {
+	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
+	const footprint = getPlayerFootprint(playerPosition.x, playerPosition.y, dimensions);
+	return rectangleIntersectsEllipse(footprint, getFinishPoint());
+}
+
+function completeLevel() {
+	if (levelComplete) return;
+	levelComplete = true;
+	stopPlayerMovement();
+	gardenHint.classList.add("hidden");
+	gardenMessage.textContent = "Level 1 complete — well wandered, Moss!";
+	levelCompletePanel.classList.remove("hidden");
+	playAgainButton.focus({ preventScroll: true });
 }
 
 function updateTerrainFeedback(blockedReason = "", nearbyObstacle = null, features = terrainFeatures()) {
@@ -555,7 +582,7 @@ function obstacleMessage(obstacle) {
 }
 
 function movePlayerStep(direction, distance = 20) {
-	if (playerHealth <= 0) return;
+	if (playerHealth <= 0 || levelComplete) return;
 	layoutPlayer();
 	const [horizontal, vertical] = movementVectors[direction];
 	const magnitude = Math.hypot(horizontal, vertical);
@@ -573,7 +600,7 @@ function movePlayerStep(direction, distance = 20) {
 
 function updatePlayerMovement(timestamp) {
 	movementFrame = 0;
-	if (game.classList.contains("hidden")) {
+	if (game.classList.contains("hidden") || levelComplete) {
 		stopPlayerMovement();
 		return;
 	}
@@ -631,7 +658,7 @@ function stopPlayerMovement() {
 
 function handleMovementKeyDown(event) {
 	const direction = movementKeys[event.code];
-	if (!direction || playerHealth <= 0 || game.classList.contains("hidden") || document.querySelector("dialog[open]")) return;
+	if (!direction || playerHealth <= 0 || levelComplete || game.classList.contains("hidden") || document.querySelector("dialog[open]")) return;
 	if (event.target.closest("input, select, textarea, [contenteditable='true']")) return;
 
 	event.preventDefault();
@@ -697,9 +724,9 @@ function drawEnvironment() {
 	drawPonds();
 
 	const trees = [
-		[.07, .62, .58], [.16, .36, .45], [.39, .33, .52], [.54, .65, .43],
-		[.69, .29, .58], [.88, .56, .63], [.96, .76, .44], [.39, .84, .48],
-		[.75, .88, .55], [.08, .9, .5]
+		[.07, .62, .58], [.15, .34, .45], [.28, .17, .42], [.5, .12, .48],
+		[.72, .18, .46], [.87, .34, .55], [.98, .75, .44], [.74, .9, .5],
+		[.42, .88, .45], [.1, .88, .5]
 	];
 	trees.forEach(([x, y, size], index) => {
 		drawGardenTree(width * x, height * y, size * Math.min(width, height) * .26, index);
@@ -712,6 +739,7 @@ function drawEnvironment() {
 	drawForestMushrooms(width, height, random);
 	drawGardenObstacles();
 	drawSteppingPlatforms();
+	drawFinishPoint();
 }
 
 function drawTerrainAreas(width, height) {
@@ -951,16 +979,67 @@ function drawGardenPath(width, height) {
 	context.lineCap = "round";
 	context.lineJoin = "round";
 	context.beginPath();
-	context.moveTo(width * -.04, height * .76);
-	context.bezierCurveTo(width * .18, height * .54, width * .18, height * .95, width * .4, height * .76);
-	context.bezierCurveTo(width * .62, height * .56, width * .57, height * .47, width * .72, height * .52);
-	context.bezierCurveTo(width * .84, height * .57, width * .84, height * .4, width * 1.04, height * .3);
+	context.moveTo(width * -.04, height * .58);
+	context.bezierCurveTo(width * .18, height * .58, width * .22, height * .52, width * .38, height * .56);
+	context.bezierCurveTo(width * .53, height * .61, width * .59, height * .65, width * .72, height * .59);
+	context.bezierCurveTo(width * .83, height * .54, width * .88, height * .58, width * 1.04, height * .58);
 	context.strokeStyle = "rgba(113, 104, 75, .12)";
-	context.lineWidth = Math.max(48, width * .052);
+	context.lineWidth = Math.max(58, width * .062);
 	context.stroke();
 	context.strokeStyle = "rgba(241, 228, 190, .32)";
-	context.lineWidth = Math.max(39, width * .043);
+	context.lineWidth = Math.max(46, width * .05);
 	context.stroke();
+	context.restore();
+}
+
+function drawFinishPoint() {
+	const { x, y } = getFinishPoint();
+	const gateWidth = worldSize.width * .075;
+	const gateHeight = worldSize.height * .17;
+	const top = y - gateHeight;
+	const postWidth = gateWidth * .12;
+
+	context.save();
+	context.fillStyle = "rgba(47, 62, 42, .2)";
+	context.beginPath();
+	context.ellipse(x, y + gateHeight * .025, gateWidth * .62, gateHeight * .09, 0, 0, Math.PI * 2);
+	context.fill();
+
+	context.fillStyle = "#79583d";
+	context.fillRect(x - gateWidth * .48, top + gateHeight * .22, postWidth, gateHeight * .78);
+	context.fillRect(x + gateWidth * .36, top + gateHeight * .22, postWidth, gateHeight * .78);
+	context.strokeStyle = "#79583d";
+	context.lineWidth = postWidth;
+	context.lineCap = "round";
+	context.beginPath();
+	context.moveTo(x - gateWidth * .42, top + gateHeight * .28);
+	context.bezierCurveTo(x - gateWidth * .4, top - gateHeight * .04, x + gateWidth * .4, top - gateHeight * .04, x + gateWidth * .42, top + gateHeight * .28);
+	context.stroke();
+
+	for (let leaf = 0; leaf < 9; leaf += 1) {
+		const angle = Math.PI + leaf * Math.PI / 8;
+		const leafX = x + Math.cos(angle) * gateWidth * .42;
+		const leafY = top + gateHeight * .28 + Math.sin(angle) * gateHeight * .28;
+		context.fillStyle = leaf % 2 ? "#71875b" : "#829665";
+		context.beginPath();
+		context.ellipse(leafX, leafY, gateWidth * .095, gateWidth * .045, angle, 0, Math.PI * 2);
+		context.fill();
+	}
+
+	const signWidth = gateWidth * .64;
+	const signHeight = gateHeight * .16;
+	context.fillStyle = "#f2e7c7";
+	context.strokeStyle = "#79583d";
+	context.lineWidth = Math.max(2, postWidth * .12);
+	context.beginPath();
+	context.roundRect(x - signWidth / 2, top + gateHeight * .2, signWidth, signHeight, signHeight * .2);
+	context.fill();
+	context.stroke();
+	context.fillStyle = "#405c43";
+	context.font = `700 ${Math.max(11, gateWidth * .13)}px "DM Sans", sans-serif`;
+	context.textAlign = "center";
+	context.textBaseline = "middle";
+	context.fillText("FINISH", x, top + gateHeight * .28);
 	context.restore();
 }
 
@@ -1226,7 +1305,8 @@ function drawBonsai() {
 }
 
 function growTree(event) {
-	if (event.target.closest(".garden__pad")) return;
+	if (event.target.closest(".garden__pad, .garden__finish")) return;
+	if (levelComplete) return;
 	const bounds = garden.getBoundingClientRect();
 	const x = event.clientX - bounds.left + cameraPosition.x;
 	const y = event.clientY - bounds.top + cameraPosition.y;
@@ -1248,6 +1328,8 @@ function growTree(event) {
 }
 
 function resetGarden() {
+	levelComplete = false;
+	levelCompletePanel.classList.add("hidden");
 	leaves = [];
 	collectionCounts = { coin: 0, leaf: 0, seed: 0 };
 	playerScore = 0;
@@ -1260,7 +1342,7 @@ function resetGarden() {
 	growthCount.textContent = "0 leaves grown";
 	collectionAnnouncement.textContent = "";
 	healthAnnouncement.textContent = "";
-	gardenMessage.textContent = "Every little leaf counts.";
+	gardenMessage.textContent = "Follow the path to the garden gate.";
 	currentTerrain = "";
 	gardenHint.classList.remove("hidden");
 	damageEffects.replaceChildren();
@@ -1276,6 +1358,10 @@ function resetGarden() {
 playButton.addEventListener("click", () => showGame(true));
 homeButton.addEventListener("click", () => showGame(false));
 resetButton.addEventListener("click", resetGarden);
+playAgainButton.addEventListener("click", () => {
+	resetGarden();
+	garden.focus({ preventScroll: true });
+});
 garden.addEventListener("click", growTree);
 garden.addEventListener("pointerdown", (event) => {
 	if (!event.target.closest(".garden__direction")) garden.focus({ preventScroll: true });
@@ -1288,7 +1374,7 @@ document.addEventListener("visibilitychange", () => {
 });
 movementButtons.forEach((button) => {
 	button.addEventListener("pointerdown", (event) => {
-		if (playerHealth <= 0) return;
+		if (playerHealth <= 0 || levelComplete) return;
 		event.stopPropagation();
 		event.preventDefault();
 		heldPadDirections.add(button.dataset.move);
