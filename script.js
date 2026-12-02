@@ -15,6 +15,8 @@ const settingsDialog = document.querySelector("#settings-dialog");
 const controlsDialog = document.querySelector("#controls-dialog");
 const motionToggle = document.querySelector("#motion-toggle");
 const paletteSelect = document.querySelector("#palette-select");
+const player = document.querySelector("#player");
+const movementButtons = document.querySelectorAll("[data-move]");
 
 const leafPalettes = {
 	garden: ["#738b59", "#84966a", "#9ba577", "#bd9b68"],
@@ -24,20 +26,78 @@ const leafPalettes = {
 
 let leaves = [];
 let currentPalette = paletteSelect.value;
+let playerPosition;
+let walkTimer;
+
+const movementKeys = {
+	ArrowUp: "up",
+	KeyW: "up",
+	ArrowDown: "down",
+	KeyS: "down",
+	ArrowLeft: "left",
+	KeyA: "left",
+	ArrowRight: "right",
+	KeyD: "right"
+};
 
 function showGame(isPlaying) {
 	welcome.classList.toggle("hidden", isPlaying);
 	game.classList.toggle("hidden", !isPlaying);
 	game.setAttribute("aria-hidden", String(!isPlaying));
-	if (isPlaying) drawBonsai();
+	if (isPlaying) {
+		layoutPlayer();
+		drawBonsai();
+		garden.focus({ preventScroll: true });
+	}
+}
+
+function layoutPlayer() {
+	const bounds = garden.getBoundingClientRect();
+	if (!bounds.width || !bounds.height) return;
+
+	const playerWidth = player.getBoundingClientRect().width;
+	if (!playerPosition) {
+		playerPosition = {
+			x: bounds.width * .08,
+			y: bounds.height * .18
+		};
+	}
+	playerPosition.x = Math.max(4, Math.min(playerPosition.x, bounds.width - playerWidth - 4));
+	playerPosition.y = Math.max(bounds.height * .12, Math.min(playerPosition.y, bounds.height * .32));
+	player.style.left = `${playerPosition.x}px`;
+	player.style.bottom = `${playerPosition.y}px`;
+}
+
+function movePlayer(direction) {
+	if (game.classList.contains("hidden")) return;
+	layoutPlayer();
+
+	const step = Math.max(12, Math.min(20, garden.clientWidth * .035));
+	if (direction === "up") playerPosition.y += step;
+	if (direction === "down") playerPosition.y -= step;
+	if (direction === "left") {
+		playerPosition.x -= step;
+		player.classList.add("player--facing-left");
+	}
+	if (direction === "right") {
+		playerPosition.x += step;
+		player.classList.remove("player--facing-left");
+	}
+	layoutPlayer();
+
+	player.classList.add("is-walking");
+	window.clearTimeout(walkTimer);
+	walkTimer = window.setTimeout(() => player.classList.remove("is-walking"), 320);
 }
 
 function resizeCanvas() {
 	const bounds = garden.getBoundingClientRect();
+	if (!bounds.width || !bounds.height) return;
 	const pixelRatio = window.devicePixelRatio || 1;
 	canvas.width = Math.round(bounds.width * pixelRatio);
 	canvas.height = Math.round(bounds.height * pixelRatio);
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+	layoutPlayer();
 	drawBonsai();
 }
 
@@ -136,6 +196,21 @@ playButton.addEventListener("click", () => showGame(true));
 homeButton.addEventListener("click", () => showGame(false));
 resetButton.addEventListener("click", resetGarden);
 garden.addEventListener("click", growTree);
+garden.addEventListener("pointerdown", (event) => {
+	if (!event.target.closest(".garden__direction")) garden.focus({ preventScroll: true });
+});
+garden.addEventListener("keydown", (event) => {
+	const direction = movementKeys[event.code];
+	if (!direction || document.querySelector("dialog[open]")) return;
+	event.preventDefault();
+	movePlayer(direction);
+});
+movementButtons.forEach((button) => {
+	button.addEventListener("click", (event) => {
+		event.stopPropagation();
+		movePlayer(button.dataset.move);
+	});
+});
 settingsButton.addEventListener("click", () => settingsDialog.showModal());
 controlsButton.addEventListener("click", () => controlsDialog.showModal());
 document.querySelectorAll("[data-close-dialog]").forEach((button) => {

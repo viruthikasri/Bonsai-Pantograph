@@ -226,9 +226,69 @@ h2 em { color: #778263; font-weight: 500; }
 	pointer-events: none;
 }
 
-#bonsai-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#bonsai-canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; }
+.player {
+	position: absolute;
+	z-index: 3;
+	width: clamp(58px, 13%, 90px);
+	aspect-ratio: 2 / 3;
+	pointer-events: none;
+	transition: left 120ms ease-out, bottom 120ms ease-out;
+}
+.player__sprite { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transition: transform 160ms ease; }
+.player--facing-left .player__sprite { transform: scaleX(-1); }
+.player__body { transform-box: fill-box; transform-origin: center bottom; animation: keeper-idle 2.4s ease-in-out infinite; }
+.player__leg { transform-box: fill-box; transform-origin: center top; }
+.player__shadow { position: absolute; right: 19%; bottom: 1%; left: 19%; height: 7%; border-radius: 50%; background: rgba(32, 55, 45, .2); filter: blur(2px); animation: keeper-shadow 2.4s ease-in-out infinite; }
+.player.is-walking { transition-duration: 85ms; }
+.player.is-walking .player__body { animation: keeper-walk 180ms ease-in-out infinite alternate; }
+.player.is-walking .player__leg--left { animation: keeper-step 180ms ease-in-out infinite alternate; }
+.player.is-walking .player__leg--right { animation: keeper-step 180ms ease-in-out infinite alternate-reverse; }
+.player.is-walking .player__shadow { animation: keeper-shadow-walk 180ms ease-in-out infinite alternate; }
+.motion-paused .player { transition: none; }
+.motion-paused .player__body, .motion-paused .player__leg, .motion-paused .player__shadow { animation-play-state: paused; }
+.garden__pad {
+	position: absolute;
+	right: 10px;
+	bottom: 28px;
+	z-index: 5;
+	display: grid;
+	width: 88px;
+	height: 88px;
+	grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid rgba(32, 55, 45, .12);
+	border-radius: 50%;
+	background: rgba(243, 239, 223, .54);
+	backdrop-filter: blur(5px);
+	touch-action: manipulation;
+}
+.garden__direction {
+	display: grid;
+	width: 100%;
+	height: 100%;
+	place-items: center;
+	padding: 0;
+	border: 1px solid rgba(32, 55, 45, .18);
+	border-radius: 50%;
+	color: var(--forest);
+	background: rgba(251, 249, 240, .9);
+	cursor: pointer;
+	font-size: 15px;
+	line-height: 1;
+	transition: color 140ms ease, background-color 140ms ease, transform 140ms ease;
+	touch-action: manipulation;
+}
+.garden__direction:hover { transform: scale(1.09); color: #fffdf2; background: #71845d; }
+.garden__direction:active { transform: scale(.94); }
+.garden__direction:focus-visible { outline: 2px solid #536f4c; outline-offset: 2px; }
+.garden__direction--up { grid-area: 1 / 2; }
+.garden__direction--left { grid-area: 2 / 1; }
+.garden__direction--down { grid-area: 2 / 2; }
+.garden__direction--right { grid-area: 2 / 3; }
 .garden__ground { position: absolute; right: 12%; bottom: 19%; left: 12%; height: 1px; background: rgba(54, 74, 47, .32); }
-.garden__hint { position: absolute; right: 14px; bottom: 14px; z-index: 2; color: rgba(32, 55, 45, .62); font-size: 10px; letter-spacing: .5px; pointer-events: none; }
+.garden__hint { position: absolute; bottom: 10px; left: 12px; z-index: 4; max-width: calc(100% - 112px); color: rgba(32, 55, 45, .72); font-size: 9px; line-height: 1.4; letter-spacing: .2px; pointer-events: none; }
 .game__footer { position: static; padding: 20px 0 25px; border-top: 1px solid rgba(32, 55, 45, .16); color: #6a775e; }
 
 .menu-panel {
@@ -287,6 +347,31 @@ h2 em { color: #778263; font-weight: 500; }
 	to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes keeper-idle {
+	0%, 100% { transform: translateY(0) rotate(-1deg); }
+	50% { transform: translateY(-3px) rotate(1deg); }
+}
+
+@keyframes keeper-walk {
+	from { transform: translateY(1px) rotate(-4deg); }
+	to { transform: translateY(-3px) rotate(4deg); }
+}
+
+@keyframes keeper-step {
+	from { transform: rotate(-24deg); }
+	to { transform: rotate(24deg); }
+}
+
+@keyframes keeper-shadow {
+	0%, 100% { transform: scaleX(1); opacity: .7; }
+	50% { transform: scaleX(.86); opacity: .48; }
+}
+
+@keyframes keeper-shadow-walk {
+	from { transform: scaleX(.82); }
+	to { transform: scaleX(1.08); }
+}
+
 @media (max-width: 700px) {
 	.welcome { align-items: center; padding: 44px 30px 94px; background-position: 58% center; }
 	.welcome::after { inset: 10px; }
@@ -309,6 +394,8 @@ h2 em { color: #778263; font-weight: 500; }
 	h2 { font-size: 45px; }
 	.game__instructions { margin: 13px 0 16px; }
 	.garden { max-width: none; }
+	.garden__pad { right: 7px; bottom: 26px; width: 82px; height: 82px; }
+	.garden__hint { max-width: calc(100% - 100px); font-size: 8px; }
 	.game__footer { gap: 16px; font-size: 8px; }
 }
 
