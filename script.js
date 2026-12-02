@@ -152,7 +152,21 @@ function terrainFeatures() {
 		radiusX: shortSide * (index < 7 ? .032 : .029),
 		radiusY: shortSide * .026
 	}));
-	return { ponds, platforms };
+	const obstacles = [
+		{ type: "boulder", x: .23, y: .25, size: .035 },
+		{ type: "log", x: .48, y: .53, length: .075, thickness: .018, angle: -.28 },
+		{ type: "thorn", x: .13, y: .71, size: .035 },
+		{ type: "stump", x: .55, y: .88, size: .03 },
+		{ type: "boulder", x: .95, y: .57, size: .03 }
+	].map((obstacle) => ({
+		...obstacle,
+		x: worldSize.width * obstacle.x,
+		y: worldSize.height * obstacle.y,
+		radius: obstacle.size ? shortSide * obstacle.size : 0,
+		halfLength: obstacle.length ? worldSize.width * obstacle.length : 0,
+		thickness: obstacle.thickness ? shortSide * obstacle.thickness : 0
+	}));
+	return { ponds, platforms, obstacles };
 }
 
 function isOnPlatform(x, y) {
@@ -173,30 +187,58 @@ function isBlockedByPond(x, y) {
 	}) && !isOnPlatform(x, y);
 }
 
+function obstacleAt(x, y, clearance = 0) {
+	const { obstacles } = terrainFeatures();
+	return obstacles.find((obstacle) => {
+		if (obstacle.type !== "log") {
+			const radius = obstacle.radius + clearance;
+			return (x - obstacle.x) ** 2 + (y - obstacle.y) ** 2 <= radius ** 2;
+		}
+
+		const startX = obstacle.x - Math.cos(obstacle.angle) * obstacle.halfLength;
+		const startY = obstacle.y - Math.sin(obstacle.angle) * obstacle.halfLength;
+		const endX = obstacle.x + Math.cos(obstacle.angle) * obstacle.halfLength;
+		const endY = obstacle.y + Math.sin(obstacle.angle) * obstacle.halfLength;
+		const segmentX = endX - startX;
+		const segmentY = endY - startY;
+		const projection = Math.max(0, Math.min(1, ((x - startX) * segmentX + (y - startY) * segmentY) / (segmentX ** 2 + segmentY ** 2)));
+		const closestX = startX + projection * segmentX;
+		const closestY = startY + projection * segmentY;
+		const radius = obstacle.thickness + clearance;
+		return (x - closestX) ** 2 + (y - closestY) ** 2 <= radius ** 2;
+	});
+}
+
 function movePlayerBy(deltaX, deltaY) {
 	const playerBounds = player.getBoundingClientRect();
 	const footX = playerPosition.x + playerBounds.width / 2;
 	const footY = worldSize.height - playerPosition.y - 3;
+	const clearance = playerBounds.width * .19;
 	const maxX = worldSize.width - playerBounds.width - 4;
 	const maxY = worldSize.height - playerBounds.height - 4;
 	const nextX = Math.max(4, Math.min(playerPosition.x + deltaX, maxX));
 	const nextY = Math.max(4, Math.min(playerPosition.y + deltaY, maxY));
 	const actualX = nextX - playerPosition.x;
 	const actualY = nextY - playerPosition.y;
-	const blocked = isBlockedByPond(footX + actualX, footY - actualY);
+	const blocked = isBlockedByPond(footX + actualX, footY - actualY)
+		|| Boolean(obstacleAt(footX + actualX, footY - actualY, clearance));
 
 	if (!blocked) {
 		playerPosition.x = nextX;
 		playerPosition.y = nextY;
 	} else {
-		if (!isBlockedByPond(footX + actualX, footY)) playerPosition.x = nextX;
-		if (!isBlockedByPond(footX, footY - actualY)) playerPosition.y = nextY;
+		const horizontalBlocked = isBlockedByPond(footX + actualX, footY)
+			|| Boolean(obstacleAt(footX + actualX, footY, clearance));
+		const verticalBlocked = isBlockedByPond(footX, footY - actualY)
+			|| Boolean(obstacleAt(footX, footY - actualY, clearance));
+		if (!horizontalBlocked) playerPosition.x = nextX;
+		if (!verticalBlocked) playerPosition.y = nextY;
 	}
 	layoutPlayer();
-	updateTerrainFeedback(blocked);
+	updateTerrainFeedback(blocked, obstacleAt(footX + actualX, footY - actualY, clearance));
 }
 
-function updateTerrainFeedback(blocked = false) {
+function updateTerrainFeedback(blocked = false, nearbyObstacle = null) {
 	const playerBounds = player.getBoundingClientRect();
 	const footX = playerPosition.x + playerBounds.width / 2;
 	const footY = worldSize.height - playerPosition.y - 3;
@@ -210,13 +252,23 @@ function updateTerrainFeedback(blocked = false) {
 	});
 	const terrain = onPlatform
 		? "On the stepping stones — carefully across."
-		: blocked || nearPond
-			? "Pond ahead — follow the stepping stones."
-			: "";
+		: nearbyObstacle
+			? obstacleMessage(nearbyObstacle)
+			: blocked || nearPond
+				? "Pond ahead — follow the stepping stones."
+				: "";
 	player.classList.toggle("near-pond", nearPond);
+	player.classList.toggle("near-obstacle", Boolean(nearbyObstacle));
 	if (terrain && terrain !== currentTerrain) gardenMessage.textContent = terrain;
 	if (!terrain && currentTerrain) gardenMessage.textContent = "Every little leaf counts.";
 	currentTerrain = terrain;
+}
+
+function obstacleMessage(obstacle) {
+	if (obstacle.type === "log") return "A fallen log blocks the way — find a path around it.";
+	if (obstacle.type === "thorn") return "Mind the brambles — take the clear path around.";
+	if (obstacle.type === "boulder") return "A mossy boulder blocks the way — find a path around it.";
+	return "A sturdy old stump is in the way — wander around it.";
 }
 
 function movePlayerStep(direction, distance = 20) {
@@ -372,6 +424,7 @@ function drawEnvironment() {
 	drawGardenFlowers(width, height, random);
 	drawGrassTufts(width, height, random);
 	drawForestMushrooms(width, height, random);
+	drawGardenObstacles();
 	drawSteppingPlatforms();
 }
 
@@ -497,6 +550,104 @@ function drawSteppingPlatforms() {
 		context.ellipse(platform.x - platform.radiusX * .34, platform.y - platform.radiusY * .24, platform.radiusX * .2, platform.radiusY * .1, -.3, 0, Math.PI * 2);
 		context.ellipse(platform.x + platform.radiusX * .27, platform.y + platform.radiusY * .28, platform.radiusX * .14, platform.radiusY * .08, .3, 0, Math.PI * 2);
 		context.fill();
+		context.restore();
+	});
+}
+
+function drawGardenObstacles() {
+	const { obstacles } = terrainFeatures();
+	obstacles.forEach((obstacle) => {
+		context.save();
+		context.fillStyle = "rgba(43, 57, 42, .2)";
+		context.beginPath();
+		if (obstacle.type === "log") {
+			context.ellipse(obstacle.x, obstacle.y + obstacle.thickness * .8, obstacle.halfLength * 1.08, obstacle.thickness * 1.1, obstacle.angle, 0, Math.PI * 2);
+		} else {
+			context.ellipse(obstacle.x, obstacle.y + obstacle.radius * .58, obstacle.radius * 1.12, obstacle.radius * .48, 0, 0, Math.PI * 2);
+		}
+		context.fill();
+
+		if (obstacle.type === "log") {
+			context.translate(obstacle.x, obstacle.y);
+			context.rotate(obstacle.angle);
+			context.lineCap = "round";
+			context.strokeStyle = "#70543b";
+			context.lineWidth = obstacle.thickness * 2;
+			context.beginPath();
+			context.moveTo(-obstacle.halfLength, 0);
+			context.lineTo(obstacle.halfLength, 0);
+			context.stroke();
+			context.strokeStyle = "#a77a4e";
+			context.lineWidth = obstacle.thickness * 1.35;
+			context.beginPath();
+			context.moveTo(-obstacle.halfLength * .86, -obstacle.thickness * .22);
+			context.lineTo(obstacle.halfLength * .82, -obstacle.thickness * .22);
+			context.stroke();
+			for (const end of [-1, 1]) {
+				context.fillStyle = "#c59b69";
+				context.beginPath();
+				context.ellipse(end * obstacle.halfLength, 0, obstacle.thickness * .55, obstacle.thickness * .9, 0, 0, Math.PI * 2);
+				context.fill();
+				context.strokeStyle = "#8b6846";
+				context.lineWidth = Math.max(1, obstacle.thickness * .08);
+				context.beginPath();
+				context.ellipse(end * obstacle.halfLength, 0, obstacle.thickness * .3, obstacle.thickness * .54, 0, 0, Math.PI * 2);
+				context.stroke();
+			}
+		} else if (obstacle.type === "thorn") {
+			context.fillStyle = "#536f4c";
+			for (let leaf = 0; leaf < 8; leaf += 1) {
+				const angle = leaf * Math.PI / 4;
+				context.beginPath();
+				context.ellipse(
+					obstacle.x + Math.cos(angle) * obstacle.radius * .48,
+					obstacle.y + Math.sin(angle) * obstacle.radius * .42,
+					obstacle.radius * .48,
+					obstacle.radius * .3,
+					angle,
+					0,
+					Math.PI * 2
+				);
+				context.fill();
+			}
+			context.strokeStyle = "#b8aa78";
+			context.lineWidth = Math.max(1.5, obstacle.radius * .06);
+			for (let thorn = 0; thorn < 6; thorn += 1) {
+				const angle = thorn * Math.PI / 3;
+				const startX = obstacle.x + Math.cos(angle) * obstacle.radius * .24;
+				const startY = obstacle.y + Math.sin(angle) * obstacle.radius * .2;
+				context.beginPath();
+				context.moveTo(startX, startY);
+				context.lineTo(startX + Math.cos(angle) * obstacle.radius * .48, startY + Math.sin(angle) * obstacle.radius * .48);
+				context.stroke();
+			}
+		} else if (obstacle.type === "stump") {
+			context.fillStyle = "#795c3f";
+			context.beginPath();
+			context.ellipse(obstacle.x, obstacle.y, obstacle.radius, obstacle.radius * .72, 0, 0, Math.PI * 2);
+			context.fill();
+			context.fillStyle = "#ba9667";
+			context.beginPath();
+			context.ellipse(obstacle.x, obstacle.y - obstacle.radius * .12, obstacle.radius * .84, obstacle.radius * .58, 0, 0, Math.PI * 2);
+			context.fill();
+			context.strokeStyle = "#8f704d";
+			context.lineWidth = Math.max(1, obstacle.radius * .055);
+			context.beginPath();
+			context.ellipse(obstacle.x, obstacle.y - obstacle.radius * .12, obstacle.radius * .5, obstacle.radius * .32, 0, 0, Math.PI * 2);
+			context.stroke();
+		} else {
+			context.fillStyle = "#87917c";
+			context.beginPath();
+			context.moveTo(obstacle.x - obstacle.radius, obstacle.y + obstacle.radius * .26);
+			context.quadraticCurveTo(obstacle.x - obstacle.radius * .83, obstacle.y - obstacle.radius * .64, obstacle.x - obstacle.radius * .18, obstacle.y - obstacle.radius * .68);
+			context.quadraticCurveTo(obstacle.x + obstacle.radius * .76, obstacle.y - obstacle.radius * .76, obstacle.x + obstacle.radius, obstacle.y + obstacle.radius * .18);
+			context.quadraticCurveTo(obstacle.x + obstacle.radius * .42, obstacle.y + obstacle.radius * .64, obstacle.x - obstacle.radius, obstacle.y + obstacle.radius * .26);
+			context.fill();
+			context.fillStyle = "rgba(235, 232, 207, .62)";
+			context.beginPath();
+			context.ellipse(obstacle.x - obstacle.radius * .25, obstacle.y - obstacle.radius * .32, obstacle.radius * .3, obstacle.radius * .12, -.3, 0, Math.PI * 2);
+			context.fill();
+		}
 		context.restore();
 	});
 }
