@@ -83,7 +83,7 @@
 			</div>
 			<ul class="controls-list">
 				<li><span class="controls-list__icon" aria-hidden="true">✳</span><span><strong>Grow your bonsai</strong><small>Click or tap anywhere in the garden to add a leaf.</small></span></li>
-				<li><span class="controls-list__icon" aria-hidden="true">↑</span><span><strong>Move your garden keeper</strong><small>Use WASD, the arrow keys, or the garden direction pad to wander.</small></span></li>
+				<li><span class="controls-list__icon" aria-hidden="true">↑</span><span><strong>Explore the garden</strong><small>Use WASD, the arrow keys, or the direction pad. The camera follows Moss as you wander.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">↺</span><span><strong>Start fresh</strong><small>Choose “Start over” to clear your added leaves.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">←</span><span><strong>Return to the menu</strong><small>Use the back arrow at the top of your garden.</small></span></li>
 			</ul>
@@ -103,32 +103,35 @@
 					<div class="growth-status"><span class="growth-status__dot"></span><span id="growth-count">0 leaves grown</span></div>
 				</div>
 				<div class="garden" id="garden" role="application" tabindex="0" aria-label="Interactive bonsai garden. Click or tap to grow leaves. Move Moss with WASD, arrow keys, or the direction pad.">
-					<canvas id="bonsai-canvas" aria-hidden="true"></canvas>
-					<div class="player" id="player" aria-label="Moss, your little garden keeper">
-						<span class="player__shadow" aria-hidden="true"></span>
-						<svg class="player__sprite" viewBox="0 0 100 150" role="img" aria-labelledby="keeper-title">
-							<title id="keeper-title">Moss, a tiny forest keeper in a leaf hood and moss-green coat</title>
-							<g class="player__body">
-								<path class="player__cape" d="M29 70 17 95l10 27h47l10-27L71 70Z" fill="#62764f"/>
-								<path d="m31 73-9 24 13 8 15-10 15 10 13-8-9-24Z" fill="#839267"/>
-								<g class="player__legs">
-									<g class="player__leg player__leg--left"><path d="m35 99-4 27" stroke="#584735" stroke-width="9" stroke-linecap="round"/><path d="m31 122-2 8h13l2-8" fill="#493e32" stroke="#392f28" stroke-width="2" stroke-linejoin="round"/></g>
-									<g class="player__leg player__leg--right"><path d="m65 99 4 27" stroke="#584735" stroke-width="9" stroke-linecap="round"/><path d="m65 122 2 8h13l-2-8" fill="#493e32" stroke="#392f28" stroke-width="2" stroke-linejoin="round"/></g>
+					<div class="garden__world" id="garden-world">
+						<canvas id="bonsai-canvas" aria-hidden="true"></canvas>
+						<div class="player" id="player" aria-label="Moss, your little garden keeper">
+							<span class="player__shadow" aria-hidden="true"></span>
+							<svg class="player__sprite" viewBox="0 0 100 150" role="img" aria-labelledby="keeper-title">
+								<title id="keeper-title">Moss, a tiny forest keeper in a leaf hood and moss-green coat</title>
+								<g class="player__body">
+									<path class="player__cape" d="M29 70 17 95l10 27h47l10-27L71 70Z" fill="#62764f"/>
+									<path d="m31 73-9 24 13 8 15-10 15 10 13-8-9-24Z" fill="#839267"/>
+									<g class="player__legs">
+										<g class="player__leg player__leg--left"><path d="m35 99-4 27" stroke="#584735" stroke-width="9" stroke-linecap="round"/><path d="m31 122-2 8h13l2-8" fill="#493e32" stroke="#392f28" stroke-width="2" stroke-linejoin="round"/></g>
+										<g class="player__leg player__leg--right"><path d="m65 99 4 27" stroke="#584735" stroke-width="9" stroke-linecap="round"/><path d="m65 122 2 8h13l-2-8" fill="#493e32" stroke="#392f28" stroke-width="2" stroke-linejoin="round"/></g>
+									</g>
+									<path d="M31 77q-9 9-12 21m50-21q9 9 12 21" fill="none" stroke="#d7a982" stroke-width="8" stroke-linecap="round"/>
+									<path d="M67 93q12-4 15 9l-3 15-16-2-4-12Z" fill="#a96f4d" stroke="#704a38" stroke-width="2"/>
+									<path d="m62 101 12 2m-13 4 12 2" stroke="#e5cda1" stroke-width="2"/>
+									<path d="M27 50q0-26 23-26t23 26v14q0 22-23 22T27 64Z" fill="#e2b990"/>
+									<path d="M25 51q1-29 26-31 23 3 25 29l-8 12-5-14-14 3-16-3-7 12Z" fill="#536f4c" stroke="#354d39" stroke-width="3" stroke-linejoin="round"/>
+									<path d="m30 48 4-17 10 8 6-16 8 15 12-9 4 22-12-8-13 4-15-5Z" fill="#71865a"/>
+									<path d="M50 24q-9-12-1-20 11 8 5 19m-4-1q8-11 20-8-3 12-18 12" fill="#91a96d" stroke="#536f4c" stroke-width="2" stroke-linejoin="round"/>
+									<path d="M40 57v2m20-2v2" stroke="#3c372d" stroke-width="3.5" stroke-linecap="round"/>
+									<path d="M46 69q4 4 9 0" fill="none" stroke="#a36555" stroke-width="2" stroke-linecap="round"/>
+									<circle cx="35" cy="64" r="3" fill="#d78f79" opacity=".7"/>
+									<circle cx="65" cy="64" r="3" fill="#d78f79" opacity=".7"/>
+									<path d="m21 98-5 5 7 4m58-4 5 5-7 4" fill="none" stroke="#e2b990" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 								</g>
-								<path d="M31 77q-9 9-12 21m50-21q9 9 12 21" fill="none" stroke="#d7a982" stroke-width="8" stroke-linecap="round"/>
-								<path d="M67 93q12-4 15 9l-3 15-16-2-4-12Z" fill="#a96f4d" stroke="#704a38" stroke-width="2"/>
-								<path d="m62 101 12 2m-13 4 12 2" stroke="#e5cda1" stroke-width="2"/>
-								<path d="M27 50q0-26 23-26t23 26v14q0 22-23 22T27 64Z" fill="#e2b990"/>
-								<path d="M25 51q1-29 26-31 23 3 25 29l-8 12-5-14-14 3-16-3-7 12Z" fill="#536f4c" stroke="#354d39" stroke-width="3" stroke-linejoin="round"/>
-								<path d="m30 48 4-17 10 8 6-16 8 15 12-9 4 22-12-8-13 4-15-5Z" fill="#71865a"/>
-								<path d="M50 24q-9-12-1-20 11 8 5 19m-4-1q8-11 20-8-3 12-18 12" fill="#91a96d" stroke="#536f4c" stroke-width="2" stroke-linejoin="round"/>
-								<path d="M40 57v2m20-2v2" stroke="#3c372d" stroke-width="3.5" stroke-linecap="round"/>
-								<path d="M46 69q4 4 9 0" fill="none" stroke="#a36555" stroke-width="2" stroke-linecap="round"/>
-								<circle cx="35" cy="64" r="3" fill="#d78f79" opacity=".7"/>
-								<circle cx="65" cy="64" r="3" fill="#d78f79" opacity=".7"/>
-								<path d="m21 98-5 5 7 4m58-4 5 5-7 4" fill="none" stroke="#e2b990" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-							</g>
-						</svg>
+							</svg>
+						</div>
+						<span class="garden__ground" aria-hidden="true"></span>
 					</div>
 					<div class="garden__pad" role="group" aria-label="Move Moss">
 						<button class="garden__direction garden__direction--up" type="button" data-move="up" aria-label="Move Moss up">↑</button>
@@ -137,7 +140,6 @@
 						<button class="garden__direction garden__direction--right" type="button" data-move="right" aria-label="Move Moss right">→</button>
 					</div>
 					<span class="garden__hint" id="garden-hint">Tap to grow · WASD / arrows to wander</span>
-					<span class="garden__ground" aria-hidden="true"></span>
 				</div>
 			</div>
 			<footer class="game__footer"><span>GROW AT YOUR OWN PACE</span><span id="garden-message">Every little leaf counts.</span></footer>

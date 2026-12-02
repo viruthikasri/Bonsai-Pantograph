@@ -4,6 +4,7 @@ const playButton = document.querySelector("#play-button");
 const homeButton = document.querySelector("#home-button");
 const resetButton = document.querySelector("#reset-button");
 const garden = document.querySelector("#garden");
+const world = document.querySelector("#garden-world");
 const canvas = document.querySelector("#bonsai-canvas");
 const context = canvas.getContext("2d");
 const growthCount = document.querySelector("#growth-count");
@@ -27,8 +28,10 @@ const leafPalettes = {
 let leaves = [];
 let currentPalette = paletteSelect.value;
 let playerPosition;
+let worldSize = { width: 0, height: 0 };
+let cameraPosition;
 let movementFrame = 0;
-let lastMovementFrame = 0;
+let lastMovementFrame = null;
 let walkTimer;
 const heldKeys = new Set();
 const heldPadDirections = new Set();
@@ -57,7 +60,10 @@ function showGame(isPlaying) {
 	game.classList.toggle("hidden", !isPlaying);
 	game.setAttribute("aria-hidden", String(!isPlaying));
 	if (isPlaying) {
+		resizeCanvas();
 		layoutPlayer();
+		if (!cameraPosition) cameraPosition = getCameraTarget();
+		renderCamera();
 		drawBonsai();
 		garden.focus({ preventScroll: true });
 	} else {
@@ -66,20 +72,52 @@ function showGame(isPlaying) {
 }
 
 function layoutPlayer() {
-	const width = garden.clientWidth;
-	const height = garden.clientHeight;
+	const width = worldSize.width;
+	const height = worldSize.height;
 	if (!width || !height) return;
 
+	player.style.width = `${Math.max(58, Math.min(90, garden.clientWidth * .13))}px`;
 	const playerBounds = player.getBoundingClientRect();
 	if (!playerPosition) {
 		playerPosition = {
-			x: width * .08,
-			y: height * .18
+			x: width * .12,
+			y: height / 2 - playerBounds.height / 2
 		};
 	}
 	playerPosition.x = Math.max(4, Math.min(playerPosition.x, width - playerBounds.width - 4));
 	playerPosition.y = Math.max(4, Math.min(playerPosition.y, height - playerBounds.height - 4));
 	player.style.transform = `translate3d(${playerPosition.x}px, ${-playerPosition.y}px, 0)`;
+}
+
+function getCameraTarget() {
+	const viewportWidth = garden.clientWidth;
+	const viewportHeight = garden.clientHeight;
+	const playerBounds = player.getBoundingClientRect();
+	const maxX = Math.max(0, worldSize.width - viewportWidth);
+	const maxY = Math.max(0, worldSize.height - viewportHeight);
+	const playerTop = worldSize.height - playerPosition.y - playerBounds.height;
+
+	return {
+		x: Math.max(0, Math.min(playerPosition.x + playerBounds.width / 2 - viewportWidth / 2, maxX)),
+		y: Math.max(0, Math.min(playerTop + playerBounds.height / 2 - viewportHeight / 2, maxY))
+	};
+}
+
+function renderCamera() {
+	if (!cameraPosition) return;
+	world.style.transform = `translate3d(${-cameraPosition.x}px, ${-cameraPosition.y}px, 0)`;
+}
+
+function updateCamera(elapsed) {
+	const target = getCameraTarget();
+	const ease = 1 - Math.exp(-9 * elapsed);
+	cameraPosition.x += (target.x - cameraPosition.x) * ease;
+	cameraPosition.y += (target.y - cameraPosition.y) * ease;
+
+	if (Math.abs(target.x - cameraPosition.x) < .1) cameraPosition.x = target.x;
+	if (Math.abs(target.y - cameraPosition.y) < .1) cameraPosition.y = target.y;
+	renderCamera();
+	return cameraPosition.x === target.x && cameraPosition.y === target.y;
 }
 
 function activeMovementDirections() {
@@ -101,6 +139,7 @@ function movePlayerStep(direction, distance = 20) {
 	layoutPlayer();
 
 	player.classList.add("is-walking");
+	startPlayerMovement();
 	window.clearTimeout(walkTimer);
 	walkTimer = window.setTimeout(() => {
 		if (!activeMovementDirections().size) player.classList.remove("is-walking");
@@ -113,11 +152,18 @@ function updatePlayerMovement(timestamp) {
 		stopPlayerMovement();
 		return;
 	}
+	const elapsed = lastMovementFrame === null ? 1 / 60 : Math.min((timestamp - lastMovementFrame) / 1000, .05);
 
 	const directions = activeMovementDirections();
 	if (!directions.size) {
-		lastMovementFrame = 0;
 		player.classList.remove("is-walking");
+		lastMovementFrame = timestamp;
+		if (updateCamera(elapsed)) {
+			movementFrame = 0;
+			lastMovementFrame = null;
+			return;
+		}
+		movementFrame = window.requestAnimationFrame(updatePlayerMovement);
 		return;
 	}
 
@@ -129,6 +175,7 @@ function updatePlayerMovement(timestamp) {
 	if (!magnitude) {
 		lastMovementFrame = timestamp;
 		player.classList.remove("is-walking");
+		updateCamera(elapsed);
 		movementFrame = window.requestAnimationFrame(updatePlayerMovement);
 		return;
 	}
@@ -137,13 +184,11 @@ function updatePlayerMovement(timestamp) {
 	if (horizontal > 0) player.classList.remove("player--facing-left");
 	player.classList.add("is-walking");
 
-	if (lastMovementFrame) {
-		const elapsed = Math.min((timestamp - lastMovementFrame) / 1000, .05);
-		const distance = movementSpeed * elapsed / magnitude;
-		playerPosition.x += horizontal * distance;
-		playerPosition.y += vertical * distance;
-		layoutPlayer();
-	}
+	const distance = movementSpeed * elapsed / magnitude;
+	playerPosition.x += horizontal * distance;
+	playerPosition.y += vertical * distance;
+	layoutPlayer();
+	updateCamera(elapsed);
 	lastMovementFrame = timestamp;
 	movementFrame = window.requestAnimationFrame(updatePlayerMovement);
 }
@@ -157,7 +202,7 @@ function stopPlayerMovement() {
 	heldPadDirections.clear();
 	if (movementFrame) window.cancelAnimationFrame(movementFrame);
 	movementFrame = 0;
-	lastMovementFrame = 0;
+	lastMovementFrame = null;
 	player.classList.remove("is-walking");
 }
 
@@ -179,24 +224,39 @@ function handleMovementKeyUp(event) {
 function resizeCanvas() {
 	const bounds = garden.getBoundingClientRect();
 	if (!bounds.width || !bounds.height) return;
+	worldSize = {
+		width: Math.round(bounds.width * 3),
+		height: Math.round(bounds.height * 3)
+	};
+	world.style.width = `${worldSize.width}px`;
+	world.style.height = `${worldSize.height}px`;
+	canvas.style.width = `${worldSize.width}px`;
+	canvas.style.height = `${worldSize.height}px`;
 	const pixelRatio = window.devicePixelRatio || 1;
-	canvas.width = Math.round(bounds.width * pixelRatio);
-	canvas.height = Math.round(bounds.height * pixelRatio);
+	canvas.width = Math.round(worldSize.width * pixelRatio);
+	canvas.height = Math.round(worldSize.height * pixelRatio);
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 	layoutPlayer();
+	if (!cameraPosition) cameraPosition = getCameraTarget();
+	else {
+		cameraPosition.x = Math.min(cameraPosition.x, worldSize.width - garden.clientWidth);
+		cameraPosition.y = Math.min(cameraPosition.y, worldSize.height - garden.clientHeight);
+	}
+	renderCamera();
 	drawBonsai();
+	startPlayerMovement();
 }
 
 function drawBonsai() {
 	if (!canvas.width || game.classList.contains("hidden")) return;
 
-	const bounds = garden.getBoundingClientRect();
-	const width = bounds.width;
-	const height = bounds.height;
-	const scale = width / 500;
-	const groundY = height * .77;
+	const width = worldSize.width;
+	const height = worldSize.height;
+	const scale = garden.clientWidth / 500;
+	const groundY = garden.clientHeight * .77;
 	context.clearRect(0, 0, width, height);
 	context.save();
+	context.translate(width * .25 - 250 * scale, height * .58 - groundY);
 	context.scale(scale, scale);
 
 	context.lineCap = "round";
@@ -231,13 +291,6 @@ function drawBonsai() {
 		context.fill();
 	}
 
-	leaves.forEach(({ x, y, color, size }) => {
-		context.fillStyle = color;
-		context.beginPath();
-		context.ellipse(x / scale, y / scale, size / scale, size * .62 / scale, -.35, 0, Math.PI * 2);
-		context.fill();
-	});
-
 	context.fillStyle = "#b87355";
 	context.beginPath();
 	context.moveTo(205, groundY / scale);
@@ -249,13 +302,20 @@ function drawBonsai() {
 	context.fillStyle = "#e4b58b";
 	context.fillRect(201, groundY / scale, 98, 8);
 	context.restore();
+
+	leaves.forEach(({ x, y, color, size }) => {
+		context.fillStyle = color;
+		context.beginPath();
+		context.ellipse(x, y, size, size * .62, -.35, 0, Math.PI * 2);
+		context.fill();
+	});
 }
 
 function growTree(event) {
+	if (event.target.closest(".garden__pad")) return;
 	const bounds = garden.getBoundingClientRect();
-	const x = event.clientX - bounds.left;
-	const y = event.clientY - bounds.top;
-	if (y > bounds.height * .76 || y < bounds.height * .08) return;
+	const x = event.clientX - bounds.left + cameraPosition.x;
+	const y = event.clientY - bounds.top + cameraPosition.y;
 
 	const colors = leafPalettes[currentPalette];
 	leaves.push({
