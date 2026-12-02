@@ -85,7 +85,7 @@
 				<li><span class="controls-list__icon" aria-hidden="true">✳</span><span><strong>Grow your bonsai</strong><small>Click or tap anywhere in the garden to add a leaf.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">↑</span><span><strong>Explore the garden</strong><small>Use WASD, the arrow keys, or the direction pad. Follow stepping stones across the ponds.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">✦</span><span><strong>Gather garden treasures</strong><small>Walk over golden coins, fallen leaves, and glowing seeds to collect them.</small></span></li>
-				<li><span class="controls-list__icon" aria-hidden="true">♡</span><span><strong>Keep Moss safe</strong><small>Stay on the garden path, steer around the rocks, and guide Moss to the finish gate.</small></span></li>
+				<li><span class="controls-list__icon" aria-hidden="true">♡</span><span><strong>Keep Moss safe</strong><small>Steer around rocks, fallen logs, and thorn patches, then find the finish gate.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">↺</span><span><strong>Start fresh</strong><small>Choose “Start over” to restore Moss's health and reset your leaves and treasures.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">←</span><span><strong>Return to the menu</strong><small>Use the back arrow at the top of your garden.</small></span></li>
 			</ul>
@@ -99,8 +99,8 @@
 			</header>
 			<div class="game__body">
 				<div class="game__copy">
-					<p class="eyebrow eyebrow--dark"><span class="eyebrow__mark" aria-hidden="true">✳</span> Level 1 · The Gentle Grove</p>
-					<h2 id="game-heading">A gentle path<br><em>to the garden gate.</em></h2>
+					<p class="eyebrow eyebrow--dark"><span class="eyebrow__mark" aria-hidden="true">✳</span> <span id="level-eyebrow">Level 1 · The Gentle Grove</span></p>
+					<h2 id="game-heading"><span id="heading-lead">A gentle path</span><br><em id="heading-subtitle">to the garden gate.</em></h2>
 					<p class="game__instructions" id="game-instructions">Follow the winding path to the garden gate. Gather treasures and wander around the rocks along the way.</p>
 					<div class="growth-status"><span class="growth-status__dot"></span><span id="growth-count">0 leaves grown</span></div>
 					<div class="score-card" aria-label="Player score">
@@ -158,9 +158,10 @@
 					</div>
 					<div class="garden__finish hidden" id="level-complete" role="status" aria-live="polite">
 						<div class="garden__finish-card">
-							<p class="garden__finish-eyebrow">Level 1 complete</p>
-							<h3>Well wandered, Moss!</h3>
-							<p>You found the garden gate.</p>
+							<p class="garden__finish-eyebrow" id="completion-eyebrow">Level 1 complete</p>
+							<h3 id="completion-title">Well wandered, Moss!</h3>
+							<p id="completion-copy">You found the garden gate.</p>
+							<button class="garden__finish-button" id="continue-level-button" type="button">Continue to Level 2</button>
 							<button class="garden__finish-button" id="play-again-button" type="button">Play again</button>
 						</div>
 					</div>
@@ -173,7 +174,7 @@
 					<span class="garden__hint" id="garden-hint">Follow the path · WASD / arrows to move</span>
 				</div>
 			</div>
-			<footer class="game__footer"><span>LEVEL 1 · THE GENTLE GROVE</span><span id="garden-message">Follow the path to the garden gate.</span></footer>
+			<footer class="game__footer"><span id="level-footer">LEVEL 1 · THE GENTLE GROVE</span><span id="garden-message">Follow the path to the garden gate.</span></footer>
 			<p class="visually-hidden" id="collection-announcement" aria-live="polite" aria-atomic="true"></p>
 			<p class="visually-hidden" id="health-announcement" aria-live="assertive" aria-atomic="true"></p>
 		</section>

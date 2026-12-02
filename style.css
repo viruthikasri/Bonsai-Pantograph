@@ -232,6 +232,15 @@ h2 em { color: #778263; font-weight: 500; }
 	touch-action: manipulation;
 }
 
+.garden--level-two { border-color: rgba(215, 216, 184, .35); background: #243f3d; }
+.garden--level-two .garden__world {
+	background:
+		radial-gradient(ellipse at 82% 13%, rgba(223, 220, 184, .32), transparent 25%),
+		radial-gradient(ellipse at 35% 58%, rgba(93, 135, 120, .25), transparent 42%),
+		linear-gradient(155deg, #344f4b, #294644 52%, #1d3839);
+}
+.garden--level-two .garden__world::before { background-image: radial-gradient(rgba(225, 228, 199, .16) .6px, transparent .6px); opacity: .3; }
+.garden--level-two .garden__hint { color: rgba(246, 239, 209, .84); }
 .garden__world {
 	position: absolute;
 	top: 0;
@@ -266,6 +275,7 @@ h2 em { color: #778263; font-weight: 500; }
 .garden__finish-card h3 { margin: 0; font-family: "Playfair Display", Georgia, serif; font-size: 25px; font-weight: 500; }
 .garden__finish-card > p:not(.garden__finish-eyebrow) { margin: 8px 0 18px; color: var(--muted); font-size: 12px; }
 .garden__finish-button { min-height: 40px; padding: 0 20px; border: 0; border-radius: 3px; color: #fffdf2; background: #284b3a; cursor: pointer; font: inherit; font-size: 12px; transition: background-color 160ms ease, transform 160ms ease; }
+.garden__finish-button + .garden__finish-button { margin-left: 6px; }
 .garden__finish-button:hover { transform: translateY(-2px); background: #3a6049; }
 .garden__finish-button:focus-visible { outline: 2px solid #536f4c; outline-offset: 3px; }
 .damage-burst { position: absolute; width: 1px; height: 1px; }
