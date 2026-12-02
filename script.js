@@ -139,7 +139,8 @@ function terrainFeatures() {
 		x: worldSize.width * pond.x,
 		y: worldSize.height * pond.y,
 		radiusX: worldSize.width * pond.radiusX,
-		radiusY: worldSize.height * pond.radiusY
+		radiusY: worldSize.height * pond.radiusY,
+		angle: 0
 	}));
 	const platforms = [
 		{ x: .625, y: .35 }, { x: .672, y: .35 }, { x: .719, y: .35 },
@@ -150,7 +151,8 @@ function terrainFeatures() {
 		x: worldSize.width * platform.x,
 		y: worldSize.height * platform.y,
 		radiusX: shortSide * (index < 7 ? .032 : .029),
-		radiusY: shortSide * .026
+		radiusY: shortSide * .026,
+		angle: -.08
 	}));
 	const obstacles = [
 		{ type: "boulder", x: .23, y: .25, size: .035 },
@@ -169,92 +171,224 @@ function terrainFeatures() {
 	return { ponds, platforms, obstacles };
 }
 
-function isOnPlatform(x, y) {
-	const { platforms } = terrainFeatures();
-	return platforms.some((platform) => {
-		const dx = (x - platform.x) / platform.radiusX;
-		const dy = (y - platform.y) / platform.radiusY;
-		return dx * dx + dy * dy <= 1;
+function pointInEllipse(x, y, ellipse, radiusX = ellipse.radiusX, radiusY = ellipse.radiusY) {
+	const cosine = Math.cos(ellipse.angle || 0);
+	const sine = Math.sin(ellipse.angle || 0);
+	const offsetX = x - ellipse.x;
+	const offsetY = y - ellipse.y;
+	const localX = offsetX * cosine + offsetY * sine;
+	const localY = -offsetX * sine + offsetY * cosine;
+	return (localX / radiusX) ** 2 + (localY / radiusY) ** 2 <= 1;
+}
+
+function isOnPlatform(x, y, platforms = terrainFeatures().platforms) {
+	return platforms.some((platform) => pointInEllipse(x, y, platform));
+}
+
+function getPlayerFootprint(x, bottomOffset, dimensions) {
+	const { width, height } = dimensions;
+	// The sprite has transparent padding, so collisions follow the visible feet rather than its full box.
+	return {
+		left: x + width * .2,
+		right: x + width * .8,
+		top: worldSize.height - bottomOffset - height * .2,
+		bottom: worldSize.height - bottomOffset - height * .13
+	};
+}
+
+function rectangleIntersectsEllipse(rectangle, ellipse, radiusX = ellipse.radiusX, radiusY = ellipse.radiusY) {
+	if (ellipse.x >= rectangle.left && ellipse.x <= rectangle.right
+		&& ellipse.y >= rectangle.top && ellipse.y <= rectangle.bottom) return true;
+
+	const corners = [
+		[rectangle.left, rectangle.top], [rectangle.right, rectangle.top],
+		[rectangle.right, rectangle.bottom], [rectangle.left, rectangle.bottom]
+	];
+	if (corners.some(([x, y]) => pointInEllipse(x, y, ellipse, radiusX, radiusY))) return true;
+
+	const cosine = Math.cos(ellipse.angle || 0);
+	const sine = Math.sin(ellipse.angle || 0);
+	const edges = [
+		[0, 1], [1, 2], [2, 3], [3, 0]
+	];
+	return edges.some(([startIndex, endIndex]) => {
+		const [startX, startY] = corners[startIndex];
+		const [endX, endY] = corners[endIndex];
+		const offsetX = startX - ellipse.x;
+		const offsetY = startY - ellipse.y;
+		const localStartX = (offsetX * cosine + offsetY * sine) / radiusX;
+		const localStartY = (-offsetX * sine + offsetY * cosine) / radiusY;
+		const edgeX = endX - startX;
+		const edgeY = endY - startY;
+		const localEdgeX = (edgeX * cosine + edgeY * sine) / radiusX;
+		const localEdgeY = (-edgeX * sine + edgeY * cosine) / radiusY;
+		const quadratic = localEdgeX ** 2 + localEdgeY ** 2;
+		const linear = 2 * (localStartX * localEdgeX + localStartY * localEdgeY);
+		const parameter = quadratic
+			? Math.max(0, Math.min(1, -linear / (2 * quadratic)))
+			: 0;
+		return (localStartX + localEdgeX * parameter) ** 2
+			+ (localStartY + localEdgeY * parameter) ** 2 <= 1;
 	});
 }
 
-function isBlockedByPond(x, y) {
-	const { ponds } = terrainFeatures();
-	return ponds.some((pond) => {
-		const dx = (x - pond.x) / pond.radiusX;
-		const dy = (y - pond.y) / pond.radiusY;
-		return dx * dx + dy * dy < .88;
-	}) && !isOnPlatform(x, y);
-}
+function isBlockedByPond(footprint, features) {
+	const sampleSpacing = 2;
+	const columns = Math.max(1, Math.ceil((footprint.right - footprint.left) / sampleSpacing));
+	const rows = Math.max(1, Math.ceil((footprint.bottom - footprint.top) / sampleSpacing));
 
-function obstacleAt(x, y, clearance = 0) {
-	const { obstacles } = terrainFeatures();
-	return obstacles.find((obstacle) => {
-		if (obstacle.type !== "log") {
-			const radius = obstacle.radius + clearance;
-			return (x - obstacle.x) ** 2 + (y - obstacle.y) ** 2 <= radius ** 2;
+	for (const pond of features.ponds) {
+		if (!rectangleIntersectsEllipse(footprint, pond)) continue;
+		let foundWaterSample = false;
+		for (let column = 0; column <= columns; column += 1) {
+			const x = footprint.left + (footprint.right - footprint.left) * column / columns;
+			for (let row = 0; row <= rows; row += 1) {
+				const y = footprint.top + (footprint.bottom - footprint.top) * row / rows;
+				if (!pointInEllipse(x, y, pond)) continue;
+				foundWaterSample = true;
+				if (!isOnPlatform(x, y, features.platforms)) return true;
+			}
 		}
+		if (!foundWaterSample) return true;
+	}
+	return false;
+}
 
-		const startX = obstacle.x - Math.cos(obstacle.angle) * obstacle.halfLength;
-		const startY = obstacle.y - Math.sin(obstacle.angle) * obstacle.halfLength;
-		const endX = obstacle.x + Math.cos(obstacle.angle) * obstacle.halfLength;
-		const endY = obstacle.y + Math.sin(obstacle.angle) * obstacle.halfLength;
-		const segmentX = endX - startX;
-		const segmentY = endY - startY;
-		const projection = Math.max(0, Math.min(1, ((x - startX) * segmentX + (y - startY) * segmentY) / (segmentX ** 2 + segmentY ** 2)));
-		const closestX = startX + projection * segmentX;
-		const closestY = startY + projection * segmentY;
-		const radius = obstacle.thickness + clearance;
-		return (x - closestX) ** 2 + (y - closestY) ** 2 <= radius ** 2;
+function pointToSegmentDistanceSquared(x, y, startX, startY, endX, endY) {
+	const segmentX = endX - startX;
+	const segmentY = endY - startY;
+	const lengthSquared = segmentX ** 2 + segmentY ** 2;
+	const projection = lengthSquared
+		? Math.max(0, Math.min(1, ((x - startX) * segmentX + (y - startY) * segmentY) / lengthSquared))
+		: 0;
+	return (x - (startX + projection * segmentX)) ** 2
+		+ (y - (startY + projection * segmentY)) ** 2;
+}
+
+function segmentsIntersect(aX, aY, bX, bY, cX, cY, dX, dY) {
+	const cross = (startX, startY, endX, endY, pointX, pointY) =>
+		(endX - startX) * (pointY - startY) - (endY - startY) * (pointX - startX);
+	const first = cross(aX, aY, bX, bY, cX, cY);
+	const second = cross(aX, aY, bX, bY, dX, dY);
+	const third = cross(cX, cY, dX, dY, aX, aY);
+	const fourth = cross(cX, cY, dX, dY, bX, bY);
+	return first * second <= 0 && third * fourth <= 0
+		&& Math.max(Math.min(aX, bX), Math.min(cX, dX)) <= Math.min(Math.max(aX, bX), Math.max(cX, dX))
+		&& Math.max(Math.min(aY, bY), Math.min(cY, dY)) <= Math.min(Math.max(aY, bY), Math.max(cY, dY));
+}
+
+function segmentDistanceSquared(aX, aY, bX, bY, cX, cY, dX, dY) {
+	if (segmentsIntersect(aX, aY, bX, bY, cX, cY, dX, dY)) return 0;
+	return Math.min(
+		pointToSegmentDistanceSquared(aX, aY, cX, cY, dX, dY),
+		pointToSegmentDistanceSquared(bX, bY, cX, cY, dX, dY),
+		pointToSegmentDistanceSquared(cX, cY, aX, aY, bX, bY),
+		pointToSegmentDistanceSquared(dX, dY, aX, aY, bX, bY)
+	);
+}
+
+function lineCapsuleIntersectsRectangle(obstacle, rectangle) {
+	const startX = obstacle.x - Math.cos(obstacle.angle) * obstacle.halfLength;
+	const startY = obstacle.y - Math.sin(obstacle.angle) * obstacle.halfLength;
+	const endX = obstacle.x + Math.cos(obstacle.angle) * obstacle.halfLength;
+	const endY = obstacle.y + Math.sin(obstacle.angle) * obstacle.halfLength;
+	if (startX >= rectangle.left && startX <= rectangle.right && startY >= rectangle.top && startY <= rectangle.bottom) return true;
+	if (endX >= rectangle.left && endX <= rectangle.right && endY >= rectangle.top && endY <= rectangle.bottom) return true;
+
+	const corners = [
+		[rectangle.left, rectangle.top], [rectangle.right, rectangle.top],
+		[rectangle.right, rectangle.bottom], [rectangle.left, rectangle.bottom]
+	];
+	const radiusSquared = obstacle.thickness ** 2;
+	for (let index = 0; index < corners.length; index += 1) {
+		const [startEdgeX, startEdgeY] = corners[index];
+		const [endEdgeX, endEdgeY] = corners[(index + 1) % corners.length];
+		if (segmentDistanceSquared(startX, startY, endX, endY, startEdgeX, startEdgeY, endEdgeX, endEdgeY) <= radiusSquared) return true;
+	}
+	return false;
+}
+
+function obstacleAt(footprint, obstacles = terrainFeatures().obstacles) {
+	return obstacles.find((obstacle) => {
+		if (obstacle.type === "log") return lineCapsuleIntersectsRectangle(obstacle, footprint);
+		if (obstacle.type === "stump") return rectangleIntersectsEllipse(footprint, obstacle, obstacle.radius, obstacle.radius * .72);
+		if (obstacle.type === "thorn") return rectangleIntersectsEllipse(footprint, obstacle, obstacle.radius * .96, obstacle.radius * .72);
+		return rectangleIntersectsEllipse(footprint, {
+			...obstacle,
+			y: obstacle.y - obstacle.radius * .06
+		}, obstacle.radius, obstacle.radius * .7);
 	});
+}
+
+function checkPlayerPosition(x, bottomOffset, dimensions, features) {
+	const { width, height } = dimensions;
+	if (x < 4 || x + width > worldSize.width - 4
+		|| bottomOffset < 4 || bottomOffset + height > worldSize.height - 4) {
+		return { blocked: true, reason: "ground" };
+	}
+
+	const footprint = getPlayerFootprint(x, bottomOffset, dimensions);
+	if (isBlockedByPond(footprint, features)) return { blocked: true, reason: "pond" };
+	const obstacle = obstacleAt(footprint, features.obstacles);
+	if (obstacle) return { blocked: true, reason: "obstacle", obstacle };
+	return { blocked: false, reason: "" };
 }
 
 function movePlayerBy(deltaX, deltaY) {
-	const playerBounds = player.getBoundingClientRect();
-	const footX = playerPosition.x + playerBounds.width / 2;
-	const footY = worldSize.height - playerPosition.y - 3;
-	const clearance = playerBounds.width * .19;
-	const maxX = worldSize.width - playerBounds.width - 4;
-	const maxY = worldSize.height - playerBounds.height - 4;
-	const nextX = Math.max(4, Math.min(playerPosition.x + deltaX, maxX));
-	const nextY = Math.max(4, Math.min(playerPosition.y + deltaY, maxY));
-	const actualX = nextX - playerPosition.x;
-	const actualY = nextY - playerPosition.y;
-	const blocked = isBlockedByPond(footX + actualX, footY - actualY)
-		|| Boolean(obstacleAt(footX + actualX, footY - actualY, clearance));
+	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
+	const features = terrainFeatures();
+	const stepCount = Math.max(1, Math.ceil(Math.hypot(deltaX, deltaY) / 2));
+	const stepX = deltaX / stepCount;
+	const stepY = deltaY / stepCount;
+	let blockedReason = "";
+	let blockedObstacle = null;
 
-	if (!blocked) {
-		playerPosition.x = nextX;
-		playerPosition.y = nextY;
-	} else {
-		const horizontalBlocked = isBlockedByPond(footX + actualX, footY)
-			|| Boolean(obstacleAt(footX + actualX, footY, clearance));
-		const verticalBlocked = isBlockedByPond(footX, footY - actualY)
-			|| Boolean(obstacleAt(footX, footY - actualY, clearance));
-		if (!horizontalBlocked) playerPosition.x = nextX;
-		if (!verticalBlocked) playerPosition.y = nextY;
+	for (let step = 0; step < stepCount; step += 1) {
+		const diagonal = checkPlayerPosition(playerPosition.x + stepX, playerPosition.y + stepY, dimensions, features);
+		if (!diagonal.blocked) {
+			playerPosition.x += stepX;
+			playerPosition.y += stepY;
+			continue;
+		}
+		if (!blockedReason) {
+			blockedReason = diagonal.reason;
+			blockedObstacle = diagonal.obstacle || null;
+		}
+
+		const horizontal = checkPlayerPosition(playerPosition.x + stepX, playerPosition.y, dimensions, features);
+		if (!horizontal.blocked) playerPosition.x += stepX;
+		else if (!blockedReason) {
+			blockedReason = horizontal.reason;
+			blockedObstacle = horizontal.obstacle || null;
+		}
+
+		const vertical = checkPlayerPosition(playerPosition.x, playerPosition.y + stepY, dimensions, features);
+		if (!vertical.blocked) playerPosition.y += stepY;
+		else if (!blockedReason) {
+			blockedReason = vertical.reason;
+			blockedObstacle = vertical.obstacle || null;
+		}
 	}
 	layoutPlayer();
-	updateTerrainFeedback(blocked, obstacleAt(footX + actualX, footY - actualY, clearance));
+	updateTerrainFeedback(blockedReason, blockedObstacle, features);
 }
 
-function updateTerrainFeedback(blocked = false, nearbyObstacle = null) {
-	const playerBounds = player.getBoundingClientRect();
-	const footX = playerPosition.x + playerBounds.width / 2;
-	const footY = worldSize.height - playerPosition.y - 3;
-	const onPlatform = isOnPlatform(footX, footY);
+function updateTerrainFeedback(blockedReason = "", nearbyObstacle = null, features = terrainFeatures()) {
+	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
+	const footprint = getPlayerFootprint(playerPosition.x, playerPosition.y, dimensions);
+	const footX = (footprint.left + footprint.right) / 2;
+	const footY = (footprint.top + footprint.bottom) / 2;
+	const onPlatform = isOnPlatform(footX, footY, features.platforms);
 	player.classList.toggle("is-on-platform", onPlatform);
 
-	const nearPond = terrainFeatures().ponds.some((pond) => {
-		const dx = (footX - pond.x) / (pond.radiusX * 1.18);
-		const dy = (footY - pond.y) / (pond.radiusY * 1.18);
-		return dx * dx + dy * dy <= 1;
-	});
+	const nearPond = features.ponds.some((pond) =>
+		rectangleIntersectsEllipse(footprint, pond, pond.radiusX * 1.18, pond.radiusY * 1.18)
+	);
 	const terrain = onPlatform
 		? "On the stepping stones — carefully across."
 		: nearbyObstacle
 			? obstacleMessage(nearbyObstacle)
-			: blocked || nearPond
+			: blockedReason === "pond" || nearPond
 				? "Pond ahead — follow the stepping stones."
 				: "";
 	player.classList.toggle("near-pond", nearPond);
@@ -477,12 +611,12 @@ function drawPonds() {
 		context.save();
 		context.fillStyle = "rgba(65, 81, 61, .16)";
 		context.beginPath();
-		context.ellipse(pond.x, pond.y + pond.radiusY * .13, pond.radiusX * 1.08, pond.radiusY * 1.08, -.08, 0, Math.PI * 2);
+		context.ellipse(pond.x, pond.y + pond.radiusY * .13, pond.radiusX * 1.08, pond.radiusY * 1.08, 0, 0, Math.PI * 2);
 		context.fill();
 
 		context.fillStyle = "#99a27e";
 		context.beginPath();
-		context.ellipse(pond.x, pond.y, pond.radiusX * 1.08, pond.radiusY * 1.1, -.08, 0, Math.PI * 2);
+		context.ellipse(pond.x, pond.y, pond.radiusX * 1.08, pond.radiusY * 1.1, 0, 0, Math.PI * 2);
 		context.fill();
 
 		const water = context.createRadialGradient(
@@ -494,7 +628,7 @@ function drawPonds() {
 		water.addColorStop(1, "#668d84");
 		context.fillStyle = water;
 		context.beginPath();
-		context.ellipse(pond.x, pond.y, pond.radiusX, pond.radiusY, -.08, 0, Math.PI * 2);
+		context.ellipse(pond.x, pond.y, pond.radiusX, pond.radiusY, 0, 0, Math.PI * 2);
 		context.fill();
 
 		context.strokeStyle = "rgba(238, 239, 209, .58)";
