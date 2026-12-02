@@ -247,6 +247,261 @@ function resizeCanvas() {
 	startPlayerMovement();
 }
 
+function drawEnvironment() {
+	const width = worldSize.width;
+	const height = worldSize.height;
+	const random = createGardenRandom(4172);
+
+	context.save();
+	context.globalAlpha = .14;
+	context.fillStyle = "#f4edd4";
+	context.beginPath();
+	context.ellipse(width * .18, height * .21, width * .18, height * .11, -.15, 0, Math.PI * 2);
+	context.ellipse(width * .78, height * .72, width * .24, height * .14, .12, 0, Math.PI * 2);
+	context.fill();
+	context.globalAlpha = .11;
+	context.fillStyle = "#71845d";
+	context.beginPath();
+	context.ellipse(width * .68, height * .22, width * .3, height * .12, -.08, 0, Math.PI * 2);
+	context.ellipse(width * .14, height * .82, width * .27, height * .12, .08, 0, Math.PI * 2);
+	context.fill();
+	context.restore();
+
+	drawGardenPath(width, height);
+
+	const trees = [
+		[.07, .62, .58], [.16, .36, .45], [.39, .33, .52], [.54, .65, .43],
+		[.69, .29, .58], [.88, .56, .63], [.96, .76, .44], [.39, .84, .48],
+		[.75, .88, .55], [.08, .9, .5]
+	];
+	trees.forEach(([x, y, size], index) => {
+		drawGardenTree(width * x, height * y, size * Math.min(width, height) * .26, index);
+	});
+
+	drawGardenPlants(width, height, random);
+	drawGardenRocks(width, height, random);
+	drawGardenFlowers(width, height, random);
+	drawGrassTufts(width, height, random);
+	drawForestMushrooms(width, height, random);
+}
+
+function createGardenRandom(seed) {
+	let state = seed;
+	return () => {
+		state = (state * 16807) % 2147483647;
+		return (state - 1) / 2147483646;
+	};
+}
+
+function drawGardenPath(width, height) {
+	context.save();
+	context.lineCap = "round";
+	context.lineJoin = "round";
+	context.beginPath();
+	context.moveTo(width * -.04, height * .76);
+	context.bezierCurveTo(width * .18, height * .54, width * .18, height * .95, width * .4, height * .76);
+	context.bezierCurveTo(width * .62, height * .56, width * .57, height * .47, width * .72, height * .52);
+	context.bezierCurveTo(width * .84, height * .57, width * .84, height * .4, width * 1.04, height * .3);
+	context.strokeStyle = "rgba(113, 104, 75, .12)";
+	context.lineWidth = Math.max(48, width * .052);
+	context.stroke();
+	context.strokeStyle = "rgba(241, 228, 190, .32)";
+	context.lineWidth = Math.max(39, width * .043);
+	context.stroke();
+	context.restore();
+}
+
+function drawGardenTree(x, baseY, size, index) {
+	const crownColor = ["#718765", "#80916b", "#647d5d", "#8a9870"][index % 4];
+	const crownShade = ["#61775a", "#71835f", "#566f53", "#7a8967"][index % 4];
+	const trunkWidth = Math.max(5, size * .12);
+
+	context.save();
+	context.globalAlpha = .16;
+	context.fillStyle = "#425642";
+	context.beginPath();
+	context.ellipse(x, baseY + size * .04, size * .48, size * .1, 0, 0, Math.PI * 2);
+	context.fill();
+	context.globalAlpha = 1;
+
+	context.fillStyle = "#796146";
+	context.beginPath();
+	context.moveTo(x - trunkWidth * .42, baseY);
+	context.lineTo(x - trunkWidth * .18, baseY - size * .72);
+	context.lineTo(x + trunkWidth * .15, baseY - size * .79);
+	context.lineTo(x + trunkWidth * .48, baseY);
+	context.closePath();
+	context.fill();
+	context.strokeStyle = "rgba(235, 207, 157, .28)";
+	context.lineWidth = Math.max(1, size * .018);
+	context.beginPath();
+	context.moveTo(x - trunkWidth * .12, baseY - size * .12);
+	context.lineTo(x + trunkWidth * .04, baseY - size * .67);
+	context.stroke();
+
+	const crown = [
+		[-.36, -.72, .35], [-.12, -.94, .4], [.2, -.89, .42],
+		[.4, -.7, .32], [.06, -.66, .39], [-.22, -.59, .31]
+	];
+	crown.forEach(([offsetX, offsetY, radius], clusterIndex) => {
+		context.fillStyle = clusterIndex % 2 ? crownColor : crownShade;
+		context.beginPath();
+		context.arc(x + size * offsetX, baseY + size * offsetY, size * radius, 0, Math.PI * 2);
+		context.fill();
+	});
+
+	context.globalAlpha = .19;
+	context.fillStyle = "#dce1ad";
+	context.beginPath();
+	context.ellipse(x - size * .13, baseY - size * .94, size * .18, size * .07, -.5, 0, Math.PI * 2);
+	context.ellipse(x + size * .18, baseY - size * .75, size * .13, size * .055, .4, 0, Math.PI * 2);
+	context.fill();
+	context.restore();
+}
+
+function drawGardenPlants(width, height, random) {
+	for (let index = 0; index < 22; index += 1) {
+		const x = width * (.04 + random() * .92);
+		const y = height * (.08 + random() * .84);
+		const size = 8 + random() * 18;
+		const green = random() > .5 ? "#728763" : "#89966d";
+		context.save();
+		context.globalAlpha = .46;
+		context.fillStyle = green;
+		for (let leaf = 0; leaf < 5; leaf += 1) {
+			const angle = leaf * Math.PI * 2 / 5;
+			context.beginPath();
+			context.ellipse(
+				x + Math.cos(angle) * size * .34,
+				y + Math.sin(angle) * size * .2,
+				size * .42,
+				size * .19,
+				angle,
+				0,
+				Math.PI * 2
+			);
+			context.fill();
+		}
+		context.restore();
+	}
+}
+
+function drawGardenRocks(width, height, random) {
+	for (let index = 0; index < 30; index += 1) {
+		const x = width * (.025 + random() * .95);
+		const y = height * (.1 + random() * .82);
+		const size = 5 + random() * 15;
+		context.save();
+		context.globalAlpha = .54;
+		context.fillStyle = index % 3 === 0 ? "#a99e83" : "#8e9884";
+		context.beginPath();
+		context.moveTo(x - size, y + size * .22);
+		context.quadraticCurveTo(x - size * .82, y - size * .65, x - size * .18, y - size * .58);
+		context.quadraticCurveTo(x + size * .64, y - size * .82, x + size, y + size * .18);
+		context.quadraticCurveTo(x + size * .48, y + size * .64, x - size, y + size * .22);
+		context.fill();
+		context.globalAlpha = .35;
+		context.strokeStyle = "#f0e9d2";
+		context.lineWidth = 1.5;
+		context.beginPath();
+		context.moveTo(x - size * .38, y - size * .18);
+		context.quadraticCurveTo(x, y - size * .62, x + size * .42, y - size * .2);
+		context.stroke();
+		context.restore();
+	}
+}
+
+function drawGardenFlowers(width, height, random) {
+	const flowerColors = ["#ead8a1", "#e7b6a7", "#eee9d5", "#c5a9c1"];
+	for (let index = 0; index < 56; index += 1) {
+		const x = width * (.025 + random() * .95);
+		const y = height * (.08 + random() * .86);
+		const size = 2.5 + random() * 3.2;
+		const color = flowerColors[Math.floor(random() * flowerColors.length)];
+		context.save();
+		context.globalAlpha = .78;
+		context.strokeStyle = "#748460";
+		context.lineWidth = 1.4;
+		context.beginPath();
+		context.moveTo(x, y + size * 2);
+		context.lineTo(x + (random() - .5) * size * 1.5, y);
+		context.stroke();
+
+		for (let petal = 0; petal < 5; petal += 1) {
+			const angle = petal * Math.PI * 2 / 5;
+			context.fillStyle = color;
+			context.beginPath();
+			context.ellipse(
+				x + Math.cos(angle) * size * .72,
+				y + Math.sin(angle) * size * .72,
+				size * .58,
+				size * .36,
+				angle,
+				0,
+				Math.PI * 2
+			);
+			context.fill();
+		}
+		context.fillStyle = "#c99b5c";
+		context.beginPath();
+		context.arc(x, y, size * .28, 0, Math.PI * 2);
+		context.fill();
+		context.restore();
+	}
+}
+
+function drawGrassTufts(width, height, random) {
+	context.save();
+	context.lineCap = "round";
+	for (let index = 0; index < 180; index += 1) {
+		const x = width * (.015 + random() * .97);
+		const y = height * (.035 + random() * .92);
+		const size = 4 + random() * 8;
+		context.globalAlpha = .26 + random() * .2;
+		context.strokeStyle = index % 2 ? "#526f4d" : "#8d986e";
+		context.lineWidth = 1.4;
+		context.beginPath();
+		context.moveTo(x, y);
+		context.quadraticCurveTo(x - size * .55, y - size, x - size * .7, y - size * 1.7);
+		context.moveTo(x, y);
+		context.quadraticCurveTo(x + size * .15, y - size * 1.15, x + size * .55, y - size * 1.8);
+		context.moveTo(x, y);
+		context.quadraticCurveTo(x + size * .6, y - size * .7, x + size, y - size * 1.35);
+		context.stroke();
+	}
+	context.restore();
+}
+
+function drawForestMushrooms(width, height, random) {
+	const patches = [
+		[.13, .32], [.34, .68], [.61, .31], [.83, .78], [.92, .2], [.48, .9]
+	];
+	patches.forEach(([patchX, patchY], patchIndex) => {
+		const x = width * patchX;
+		const y = height * patchY;
+		const size = 8 + random() * 5;
+		context.save();
+		context.globalAlpha = .78;
+		context.fillStyle = "#f0e2c6";
+		context.beginPath();
+		context.roundRect(x - size * .14, y - size * .15, size * .28, size * .75, size * .12);
+		context.fill();
+		context.fillStyle = patchIndex % 2 ? "#bd8063" : "#c89a64";
+		context.beginPath();
+		context.ellipse(x, y - size * .15, size * .72, size * .38, 0, Math.PI, Math.PI * 2);
+		context.quadraticCurveTo(x + size * .62, y + size * .1, x, y + size * .04);
+		context.quadraticCurveTo(x - size * .62, y + size * .1, x - size * .72, y - size * .15);
+		context.fill();
+		context.globalAlpha = .68;
+		context.fillStyle = "#f3e5cb";
+		context.beginPath();
+		context.arc(x - size * .24, y - size * .3, size * .09, 0, Math.PI * 2);
+		context.arc(x + size * .2, y - size * .27, size * .08, 0, Math.PI * 2);
+		context.fill();
+		context.restore();
+	});
+}
+
 function drawBonsai() {
 	if (!canvas.width || game.classList.contains("hidden")) return;
 
@@ -255,6 +510,7 @@ function drawBonsai() {
 	const scale = garden.clientWidth / 500;
 	const groundY = garden.clientHeight * .77;
 	context.clearRect(0, 0, width, height);
+	drawEnvironment();
 	context.save();
 	context.translate(width * .25 - 250 * scale, height * .58 - groundY);
 	context.scale(scale, scale);
