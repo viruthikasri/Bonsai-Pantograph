@@ -107,6 +107,21 @@ const levelTwoCollectibleLayouts = [
 	{ id: "l2-coin-5", type: "coin", x: .59, y: .78 },
 	{ id: "l2-leaf-5", type: "leaf", x: .77, y: .25 }
 ];
+const levelThreeCollectibleLayouts = [
+	{ id: "l3-coin-1", type: "coin", x: .15, y: .78 },
+	{ id: "l3-leaf-1", type: "leaf", x: .24, y: .68 },
+	{ id: "l3-seed-1", type: "seed", x: .31, y: .54 },
+	{ id: "l3-coin-2", type: "coin", x: .4, y: .61 },
+	{ id: "l3-leaf-2", type: "leaf", x: .48, y: .48 },
+	{ id: "l3-seed-2", type: "seed", x: .56, y: .56 },
+	{ id: "l3-coin-3", type: "coin", x: .65, y: .4 },
+	{ id: "l3-leaf-3", type: "leaf", x: .73, y: .35 },
+	{ id: "l3-coin-4", type: "coin", x: .82, y: .29 },
+	{ id: "l3-seed-3", type: "seed", x: .88, y: .18 },
+	{ id: "l3-leaf-4", type: "leaf", x: .19, y: .9 },
+	{ id: "l3-coin-5", type: "coin", x: .57, y: .82 },
+	{ id: "l3-leaf-5", type: "leaf", x: .78, y: .74 }
+];
 const levelConfigs = {
 	1: {
 		name: "The Gentle Grove",
@@ -127,6 +142,16 @@ const levelConfigs = {
 		finishX: .92,
 		finishY: .5,
 		message: "Find the lantern gate through the fernwood."
+	},
+	3: {
+		name: "The Sunstone Sanctuary",
+		headingLead: "Climb the sunstone trail",
+		headingSubtitle: "to the final shrine.",
+		instructions: "Follow the high ridge to the sanctuary. Thread between thorn patches, cross stepping stones, and weave around fallen timber.",
+		startY: .78,
+		finishX: .92,
+		finishY: .24,
+		message: "Climb the ridge to the final sanctuary."
 	}
 };
 let collectibles = [];
@@ -144,6 +169,11 @@ const pondLayouts = [
 const levelTwoPondLayouts = [
 	{ x: .28, y: .25, radiusX: .095, radiusY: .075 },
 	{ x: .76, y: .79, radiusX: .09, radiusY: .07 }
+];
+const levelThreePondLayouts = [
+	{ x: .35, y: .43, radiusX: .078, radiusY: .067 },
+	{ x: .69, y: .63, radiusX: .09, radiusY: .07 },
+	{ x: .83, y: .18, radiusX: .055, radiusY: .045 }
 ];
 let currentTerrain = "";
 
@@ -223,33 +253,55 @@ function activeMovementDirections() {
 
 function terrainFeatures() {
 	const shortSide = Math.min(worldSize.width, worldSize.height);
-	const ponds = (currentLevel === 2 ? levelTwoPondLayouts : pondLayouts).map((pond) => ({
+	const pondLayoutsForLevel = currentLevel === 3
+		? levelThreePondLayouts
+		: currentLevel === 2 ? levelTwoPondLayouts : pondLayouts;
+	const ponds = pondLayoutsForLevel.map((pond) => ({
 		x: worldSize.width * pond.x,
 		y: worldSize.height * pond.y,
 		radiusX: worldSize.width * pond.radiusX,
 		radiusY: worldSize.height * pond.radiusY,
 		angle: 0
 	}));
-	const platformLayouts = currentLevel === 2
+	const platformLayouts = currentLevel === 3
 		? [
+			{ x: .28, y: .43 }, { x: .31, y: .43 }, { x: .34, y: .43 }, { x: .37, y: .43 }, { x: .4, y: .43 },
+			{ x: .64, y: .63 }, { x: .68, y: .63 }, { x: .72, y: .63 }, { x: .76, y: .63 }, { x: .8, y: .63 },
+			{ x: .8, y: .18 }, { x: .83, y: .18 }, { x: .86, y: .18 }
+		]
+		: currentLevel === 2
+			? [
 			{ x: .17, y: .25 }, { x: .21, y: .25 }, { x: .25, y: .25 },
 			{ x: .29, y: .25 }, { x: .33, y: .25 }, { x: .37, y: .25 },
 			{ x: .67, y: .76 }, { x: .71, y: .78 }, { x: .75, y: .79 },
 			{ x: .79, y: .8 }, { x: .83, y: .82 }, { x: .87, y: .83 }
 		]
-		: [
+			: [
 			{ x: .47, y: .22 }, { x: .49, y: .22 }, { x: .51, y: .22 },
 			{ x: .53, y: .22 }, { x: .55, y: .22 }, { x: .57, y: .22 }
 		];
 	const platforms = platformLayouts.map((platform) => ({
 		x: worldSize.width * platform.x,
 		y: worldSize.height * platform.y,
-		radiusX: shortSide * (currentLevel === 2 ? .022 : .025),
-		radiusY: shortSide * (currentLevel === 2 ? .018 : .02),
+		radiusX: shortSide * (currentLevel === 3 ? .02 : currentLevel === 2 ? .022 : .025),
+		radiusY: shortSide * (currentLevel === 3 ? .016 : currentLevel === 2 ? .018 : .02),
 		angle: -.08
 	}));
-	const obstacleLayouts = currentLevel === 2
+	const obstacleLayouts = currentLevel === 3
 		? [
+			{ type: "boulder", x: .18, y: .62, size: .03 },
+			{ type: "thorn", x: .27, y: .76, size: .034 },
+			{ type: "log", x: .31, y: .49, length: .05, thickness: .014, angle: -.35 },
+			{ type: "thorn", x: .43, y: .68, size: .032 },
+			{ type: "boulder", x: .49, y: .35, size: .028 },
+			{ type: "log", x: .56, y: .69, length: .065, thickness: .016, angle: .18 },
+			{ type: "thorn", x: .64, y: .43, size: .036 },
+			{ type: "boulder", x: .74, y: .28, size: .03 },
+			{ type: "log", x: .82, y: .48, length: .055, thickness: .014, angle: -.28 },
+			{ type: "thorn", x: .88, y: .34, size: .03 }
+		]
+		: currentLevel === 2
+			? [
 			{ type: "boulder", x: .2, y: .57, size: .029 },
 			{ type: "thorn", x: .32, y: .48, size: .032 },
 			{ type: "log", x: .4, y: .68, length: .052, thickness: .014, angle: -.22 },
@@ -258,7 +310,7 @@ function terrainFeatures() {
 			{ type: "thorn", x: .72, y: .36, size: .034 },
 			{ type: "stump", x: .86, y: .27, size: .03 }
 		]
-		: [
+			: [
 			{ type: "boulder", x: .38, y: .57, size: .024 },
 			{ type: "boulder", x: .68, y: .63, size: .022 }
 		];
@@ -334,7 +386,9 @@ function takeDamage() {
 
 function renderCollectibles() {
 	const collectedIds = new Set(collectibles.filter((item) => item.collected).map((item) => item.id));
-	const layouts = currentLevel === 2 ? levelTwoCollectibleLayouts : collectibleLayouts;
+	const layouts = currentLevel === 3
+		? levelThreeCollectibleLayouts
+		: currentLevel === 2 ? levelTwoCollectibleLayouts : collectibleLayouts;
 	collectibles = layouts.map((layout) => ({
 		...layout,
 		x: worldSize.width * layout.x,
@@ -600,15 +654,19 @@ function getFinishPoint() {
 	return {
 		x: worldSize.width * config.finishX,
 		y: worldSize.height * config.finishY,
-		radiusX: worldSize.width * .05,
-		radiusY: worldSize.height * .05
+		radiusX: worldSize.width * .055,
+		radiusY: worldSize.height * .055
 	};
 }
 
 function hasReachedFinish() {
 	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
 	const footprint = getPlayerFootprint(playerPosition.x, playerPosition.y, dimensions);
-	return rectangleIntersectsEllipse(footprint, getFinishPoint());
+	const finish = getFinishPoint();
+	const footX = (footprint.left + footprint.right) / 2;
+	const footY = (footprint.top + footprint.bottom) / 2;
+	return rectangleIntersectsEllipse(footprint, finish)
+		|| Math.hypot(footX - finish.x, footY - finish.y) <= Math.min(worldSize.width, worldSize.height) * .13 + 4;
 }
 
 function completeLevel() {
@@ -617,22 +675,26 @@ function completeLevel() {
 	stopPlayerMovement();
 	gardenHint.classList.add("hidden");
 	completionEyebrow.textContent = `Level ${currentLevel} complete`;
-	if (currentLevel === 1) {
-		completionTitle.textContent = "On to the next grove!";
-		completionCopy.textContent = "The moonlit fernwood awaits.";
+	if (currentLevel < 3) {
+		const nextLevel = currentLevel + 1;
+		completionTitle.textContent = currentLevel === 1 ? "On to the next grove!" : "The final trail awaits!";
+		completionCopy.textContent = currentLevel === 1
+			? "The moonlit fernwood awaits."
+			: "The sunstone sanctuary is just ahead.";
+		continueLevelButton.textContent = `Continue to Level ${nextLevel}`;
 		continueLevelButton.classList.remove("hidden");
 		playAgainButton.classList.add("hidden");
-		gardenMessage.textContent = "Level 1 complete — the fernwood awaits!";
+		gardenMessage.textContent = `Level ${currentLevel} complete — onward to ${levelConfigs[nextLevel].name}!`;
 	} else {
-		completionTitle.textContent = "A lovely forest trek!";
-		completionCopy.textContent = "You made it through the moonlit fernwood.";
+		completionTitle.textContent = "The garden is home!";
+		completionCopy.textContent = "You reached the Sunstone Sanctuary and completed the journey.";
 		continueLevelButton.classList.add("hidden");
 		playAgainButton.classList.remove("hidden");
 		playAgainButton.textContent = "Play again from Level 1";
-		gardenMessage.textContent = "Level 2 complete — the grove is at peace!";
+		gardenMessage.textContent = "Journey complete — Moss has found the final sanctuary!";
 	}
 	levelCompletePanel.classList.remove("hidden");
-	(currentLevel === 1 ? continueLevelButton : playAgainButton).focus({ preventScroll: true });
+	(currentLevel < 3 ? continueLevelButton : playAgainButton).focus({ preventScroll: true });
 }
 
 function updateLevelPresentation() {
@@ -645,10 +707,13 @@ function updateLevelPresentation() {
 	document.querySelector("#game-instructions").textContent = config.instructions;
 	garden.setAttribute("aria-label", `${label}. ${config.instructions} Move with WASD, arrow keys, or the direction pad.`);
 	garden.classList.toggle("garden--level-two", currentLevel === 2);
+	garden.classList.toggle("garden--level-three", currentLevel === 3);
 	gardenMessage.textContent = config.message;
-	gardenHint.textContent = currentLevel === 2
-		? "Dodge thorn patches · WASD / arrows to move"
-		: "Follow the path · WASD / arrows to move";
+	gardenHint.textContent = currentLevel === 3
+		? "Mind the thorns · cross the stone pools"
+		: currentLevel === 2
+			? "Dodge thorn patches · WASD / arrows to move"
+			: "Follow the path · WASD / arrows to move";
 }
 
 function enterLevel(level) {
@@ -824,6 +889,10 @@ function drawEnvironment() {
 	const height = worldSize.height;
 	const random = createGardenRandom(4172);
 
+	if (currentLevel === 3) {
+		drawSunstoneEnvironment(width, height, random);
+		return;
+	}
 	if (currentLevel === 2) {
 		drawMoonlitEnvironment(width, height, random);
 		return;
@@ -910,6 +979,121 @@ function drawMoonlitEnvironment(width, height, random) {
 	drawFinishPoint();
 }
 
+function drawSunstoneEnvironment(width, height, random) {
+	const sunrise = context.createRadialGradient(
+		width * .78, height * .12, 2,
+		width * .78, height * .12, width * .42
+	);
+	sunrise.addColorStop(0, "rgba(255, 215, 143, .58)");
+	sunrise.addColorStop(.42, "rgba(222, 151, 105, .2)");
+	sunrise.addColorStop(1, "rgba(222, 151, 105, 0)");
+	context.fillStyle = sunrise;
+	context.fillRect(0, 0, width, height);
+
+	context.save();
+	context.globalAlpha = .38;
+	context.fillStyle = "#b87561";
+	context.beginPath();
+	context.moveTo(0, height * .34);
+	context.lineTo(width * .13, height * .13);
+	context.lineTo(width * .27, height * .36);
+	context.lineTo(width * .43, height * .1);
+	context.lineTo(width * .58, height * .33);
+	context.lineTo(width * .76, height * .08);
+	context.lineTo(width, height * .3);
+	context.lineTo(width, height * .48);
+	context.lineTo(0, height * .48);
+	context.closePath();
+	context.fill();
+	context.globalAlpha = .22;
+	context.fillStyle = "#795e59";
+	context.beginPath();
+	context.moveTo(0, height * .48);
+	context.lineTo(width * .21, height * .27);
+	context.lineTo(width * .4, height * .48);
+	context.lineTo(width * .65, height * .22);
+	context.lineTo(width * .87, height * .47);
+	context.lineTo(width, height * .34);
+	context.lineTo(width, height * .58);
+	context.lineTo(0, height * .58);
+	context.closePath();
+	context.fill();
+	context.restore();
+
+	drawTerrainAreas(width, height);
+	drawGardenPath(width, height);
+	drawPonds();
+
+	const trees = [
+		[.02, .55, .62], [.12, .38, .52], [.24, .2, .46], [.42, .16, .52],
+		[.59, .2, .48], [.78, .16, .55], [.96, .45, .68],
+		[.93, .88, .56], [.73, .94, .5], [.48, .9, .55], [.22, .94, .6], [.04, .84, .56]
+	];
+	trees.forEach(([x, y, size], index) => {
+		drawAutumnTree(width * x, height * y, size * Math.min(width, height) * .28, index);
+	});
+
+	drawGardenPlants(width, height, random);
+	drawGardenRocks(width, height, random);
+	drawGardenFlowers(width, height, random);
+	drawGrassTufts(width, height, random);
+	drawForestMushrooms(width, height, random);
+	drawFallingPetals(width, height, random);
+	drawGardenObstacles();
+	drawSteppingPlatforms();
+	drawFinishPoint();
+}
+
+function drawFallingPetals(width, height, random) {
+	const petalColors = ["#f3d9b0", "#e7a28a", "#d48772", "#f0c77e"];
+	for (let index = 0; index < 64; index += 1) {
+		const x = width * (.025 + random() * .95);
+		const y = height * (.05 + random() * .9);
+		const size = 2 + random() * 3;
+		context.save();
+		context.globalAlpha = .62;
+		context.fillStyle = petalColors[Math.floor(random() * petalColors.length)];
+		context.beginPath();
+		context.ellipse(x, y, size, size * .52, random() * Math.PI, 0, Math.PI * 2);
+		context.fill();
+		context.restore();
+	}
+}
+
+function drawAutumnTree(x, baseY, size, index) {
+	const colors = ["#bd7753", "#d18b58", "#bd9460", "#9d6957"];
+	const crown = colors[index % colors.length];
+	const trunkWidth = Math.max(5, size * .1);
+	context.save();
+	context.globalAlpha = .17;
+	context.fillStyle = "#493c38";
+	context.beginPath();
+	context.ellipse(x, baseY + size * .03, size * .45, size * .09, 0, 0, Math.PI * 2);
+	context.fill();
+	context.globalAlpha = 1;
+	context.strokeStyle = "#6b503e";
+	context.lineWidth = trunkWidth;
+	context.lineCap = "round";
+	context.beginPath();
+	context.moveTo(x, baseY);
+	context.bezierCurveTo(x + size * .03, baseY - size * .36, x - size * .08, baseY - size * .62, x, baseY - size * .84);
+	context.moveTo(x, baseY - size * .55);
+	context.lineTo(x - size * .32, baseY - size * .83);
+	context.moveTo(x, baseY - size * .63);
+	context.lineTo(x + size * .33, baseY - size * .9);
+	context.stroke();
+	for (let leaf = 0; leaf < 8; leaf += 1) {
+		const angle = leaf * Math.PI * 2 / 8;
+		const leafX = x + Math.cos(angle) * size * (.22 + (leaf % 2) * .08);
+		const leafY = baseY - size * (.78 + Math.sin(angle) * .13);
+		context.fillStyle = leaf % 3 ? crown : "#e2ad68";
+		context.beginPath();
+		context.ellipse(leafX, leafY, size * .25, size * .19, angle * .35, 0, Math.PI * 2);
+		context.fill();
+	}
+	context.restore();
+}
+
 function drawFireflies(width, height, random) {
 	context.save();
 	for (let index = 0; index < 34; index += 1) {
@@ -933,7 +1117,14 @@ function drawFireflies(width, height, random) {
 }
 
 function drawTerrainAreas(width, height) {
-	const areas = currentLevel === 2
+	const areas = currentLevel === 3
+		? [
+			{ x: .18, y: .73, rx: .16, ry: .12, color: "rgba(197, 138, 91, .2)" },
+			{ x: .43, y: .55, rx: .17, ry: .13, color: "rgba(183, 117, 84, .19)" },
+			{ x: .69, y: .39, rx: .16, ry: .12, color: "rgba(200, 151, 91, .2)" },
+			{ x: .87, y: .23, rx: .12, ry: .09, color: "rgba(227, 188, 120, .2)" }
+		]
+		: currentLevel === 2
 		? [
 			{ x: .22, y: .54, rx: .17, ry: .13, color: "rgba(100, 133, 119, .24)" },
 			{ x: .48, y: .4, rx: .2, ry: .16, color: "rgba(79, 119, 111, .2)" },
@@ -960,9 +1151,11 @@ function drawTerrainAreas(width, height) {
 		context.restore();
 	});
 
-	const cloverGlades = currentLevel === 2
-		? [[.18, .64, .1, .08], [.52, .33, .13, .07], [.77, .48, .1, .06]]
-		: [[.2, .47, .09, .07], [.49, .15, .12, .06], [.61, .8, .1, .055]];
+	const cloverGlades = currentLevel === 3
+		? [[.2, .72, .1, .07], [.51, .51, .11, .07], [.76, .35, .09, .06]]
+		: currentLevel === 2
+			? [[.18, .64, .1, .08], [.52, .33, .13, .07], [.77, .48, .1, .06]]
+			: [[.2, .47, .09, .07], [.49, .15, .12, .06], [.61, .8, .1, .055]];
 	cloverGlades.forEach(([x, y, rx, ry]) => {
 		context.save();
 		context.globalAlpha = .17;
@@ -975,7 +1168,10 @@ function drawTerrainAreas(width, height) {
 }
 
 function isWaterPoint(x, y) {
-	return pondLayouts.some((pond) => {
+	const layouts = currentLevel === 3
+		? levelThreePondLayouts
+		: currentLevel === 2 ? levelTwoPondLayouts : pondLayouts;
+	return layouts.some((pond) => {
 		const dx = (x - worldSize.width * pond.x) / (worldSize.width * pond.radiusX);
 		const dy = (y - worldSize.height * pond.y) / (worldSize.height * pond.radiusY);
 		return dx * dx + dy * dy < 1;
@@ -991,7 +1187,7 @@ function drawPonds() {
 		context.ellipse(pond.x, pond.y + pond.radiusY * .13, pond.radiusX * 1.08, pond.radiusY * 1.08, 0, 0, Math.PI * 2);
 		context.fill();
 
-		context.fillStyle = currentLevel === 2 ? "#526d69" : "#99a27e";
+		context.fillStyle = currentLevel === 2 ? "#526d69" : currentLevel === 3 ? "#997a62" : "#99a27e";
 		context.beginPath();
 		context.ellipse(pond.x, pond.y, pond.radiusX * 1.08, pond.radiusY * 1.1, 0, 0, Math.PI * 2);
 		context.fill();
@@ -1000,9 +1196,9 @@ function drawPonds() {
 			pond.x - pond.radiusX * .3, pond.y - pond.radiusY * .36, 2,
 			pond.x, pond.y, Math.max(pond.radiusX, pond.radiusY)
 		);
-		water.addColorStop(0, currentLevel === 2 ? "#a5c1b4" : "#b8d1c0");
-		water.addColorStop(.62, currentLevel === 2 ? "#668f88" : "#85aaa0");
-		water.addColorStop(1, currentLevel === 2 ? "#405f62" : "#668d84");
+		water.addColorStop(0, currentLevel === 2 ? "#a5c1b4" : currentLevel === 3 ? "#e5c28c" : "#b8d1c0");
+		water.addColorStop(.62, currentLevel === 2 ? "#668f88" : currentLevel === 3 ? "#a77a67" : "#85aaa0");
+		water.addColorStop(1, currentLevel === 2 ? "#405f62" : currentLevel === 3 ? "#75575a" : "#668d84");
 		context.fillStyle = water;
 		context.beginPath();
 		context.ellipse(pond.x, pond.y, pond.radiusX, pond.radiusY, 0, 0, Math.PI * 2);
@@ -1176,7 +1372,15 @@ function drawGardenPath(width, height) {
 	context.lineCap = "round";
 	context.lineJoin = "round";
 	context.beginPath();
-	if (currentLevel === 2) {
+	if (currentLevel === 3) {
+		context.moveTo(width * -.04, height * .78);
+		context.bezierCurveTo(width * .13, height * .78, width * .19, height * .73, width * .29, height * .67);
+		context.bezierCurveTo(width * .39, height * .61, width * .43, height * .56, width * .53, height * .55);
+		context.bezierCurveTo(width * .64, height * .54, width * .67, height * .41, width * .76, height * .37);
+		context.bezierCurveTo(width * .84, height * .34, width * .88, height * .26, width * 1.04, height * .24);
+		context.strokeStyle = "rgba(110, 75, 58, .2)";
+		context.lineWidth = Math.max(62, width * .068);
+	} else if (currentLevel === 2) {
 		context.moveTo(width * -.04, height * .72);
 		context.bezierCurveTo(width * .15, height * .72, width * .18, height * .65, width * .34, height * .64);
 		context.bezierCurveTo(width * .48, height * .63, width * .48, height * .48, width * .62, height * .46);
@@ -1192,16 +1396,22 @@ function drawGardenPath(width, height) {
 		context.lineWidth = Math.max(58, width * .062);
 	}
 	context.stroke();
-	context.strokeStyle = currentLevel === 2
-		? "rgba(205, 208, 170, .26)"
-		: "rgba(241, 228, 190, .32)";
-	context.lineWidth = Math.max(46, width * (currentLevel === 2 ? .052 : .05));
+	context.strokeStyle = currentLevel === 3
+		? "rgba(255, 218, 164, .34)"
+		: currentLevel === 2
+			? "rgba(205, 208, 170, .26)"
+			: "rgba(241, 228, 190, .32)";
+	context.lineWidth = Math.max(46, width * (currentLevel === 2 || currentLevel === 3 ? .052 : .05));
 	context.stroke();
 	context.restore();
 }
 
 function drawFinishPoint() {
 	const { x, y } = getFinishPoint();
+	if (currentLevel === 3) {
+		drawFinalSanctuary(x, y);
+		return;
+	}
 	const gateWidth = worldSize.width * .075;
 	const gateHeight = worldSize.height * .17;
 	const top = y - gateHeight;
@@ -1264,6 +1474,69 @@ function drawFinishPoint() {
 		context.roundRect(lanternX - postWidth * .48, lanternY - postWidth * .72, postWidth * .96, postWidth * 1.45, postWidth * .18);
 		context.fill();
 	}
+	context.restore();
+}
+
+function drawFinalSanctuary(x, y) {
+	const width = worldSize.width * .11;
+	const height = worldSize.height * .2;
+	const baseY = y + height * .2;
+	const roofY = y - height * .78;
+
+	context.save();
+	context.fillStyle = "rgba(76, 48, 47, .24)";
+	context.beginPath();
+	context.ellipse(x, baseY + height * .04, width * .62, height * .11, 0, 0, Math.PI * 2);
+	context.fill();
+
+	context.fillStyle = "#8c6954";
+	context.beginPath();
+	context.moveTo(x - width * .64, baseY - height * .6);
+	context.lineTo(x, roofY);
+	context.lineTo(x + width * .64, baseY - height * .6);
+	context.lineTo(x + width * .48, baseY - height * .48);
+	context.lineTo(x - width * .48, baseY - height * .48);
+	context.closePath();
+	context.fill();
+
+	context.fillStyle = "#e5bd7d";
+	context.beginPath();
+	context.moveTo(x - width * .45, baseY - height * .56);
+	context.lineTo(x, roofY + height * .12);
+	context.lineTo(x + width * .45, baseY - height * .56);
+	context.closePath();
+	context.fill();
+
+	context.fillStyle = "#8b5b4b";
+	context.fillRect(x - width * .48, baseY - height * .52, width * .14, height * .72);
+	context.fillRect(x + width * .34, baseY - height * .52, width * .14, height * .72);
+	context.fillStyle = "#583f3b";
+	context.beginPath();
+	context.roundRect(x - width * .23, baseY - height * .4, width * .46, height * .6, width * .22);
+	context.fill();
+
+	const shrineGlow = context.createRadialGradient(x, baseY - height * .23, 1, x, baseY - height * .23, width * .55);
+	shrineGlow.addColorStop(0, "rgba(255, 225, 148, .9)");
+	shrineGlow.addColorStop(1, "rgba(255, 205, 111, 0)");
+	context.fillStyle = shrineGlow;
+	context.beginPath();
+	context.arc(x, baseY - height * .23, width * .55, 0, Math.PI * 2);
+	context.fill();
+	context.fillStyle = "#ffe49a";
+	context.beginPath();
+	context.arc(x, baseY - height * .23, width * .075, 0, Math.PI * 2);
+	context.fill();
+
+	context.fillStyle = "#b98354";
+	for (let step = 0; step < 3; step += 1) {
+		const stepWidth = width * (.62 - step * .1);
+		context.fillRect(x - stepWidth / 2, baseY + step * height * .065, stepWidth, height * .055);
+	}
+	context.fillStyle = "#f4e3bf";
+	context.font = `700 ${Math.max(10, width * .11)}px "DM Sans", sans-serif`;
+	context.textAlign = "center";
+	context.textBaseline = "middle";
+	context.fillText("HOME", x, roofY + height * .02);
 	context.restore();
 }
 
@@ -1618,7 +1891,9 @@ function resetGarden() {
 playButton.addEventListener("click", () => showGame(true));
 homeButton.addEventListener("click", () => showGame(false));
 resetButton.addEventListener("click", resetGarden);
-continueLevelButton.addEventListener("click", () => enterLevel(2));
+continueLevelButton.addEventListener("click", () => {
+	if (currentLevel < 3) enterLevel(currentLevel + 1);
+});
 playAgainButton.addEventListener("click", () => {
 	resetGarden();
 	garden.focus({ preventScroll: true });
