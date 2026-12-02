@@ -35,6 +35,8 @@ const controlsButton = document.querySelector("#controls-button");
 const settingsDialog = document.querySelector("#settings-dialog");
 const controlsDialog = document.querySelector("#controls-dialog");
 const motionToggle = document.querySelector("#motion-toggle");
+const musicToggle = document.querySelector("#music-toggle");
+const soundToggle = document.querySelector("#sound-toggle");
 const paletteSelect = document.querySelector("#palette-select");
 const player = document.querySelector("#player");
 const movementButtons = document.querySelectorAll("[data-move]");
@@ -63,6 +65,12 @@ let enemyFrame = 0;
 let lastEnemyFrame = null;
 let enemyElapsed = 0;
 let walkTimer;
+let audioContext;
+let musicGain;
+let effectsGain;
+let musicTimer;
+let musicNoteIndex = 0;
+let lastFootstepAt = 0;
 const heldKeys = new Set();
 const heldPadDirections = new Set();
 const padStartPositions = new Map();
@@ -89,6 +97,104 @@ const damageInvulnerability = 1000;
 const enemyContactRadius = 21;
 const enemyContactCooldown = damageInvulnerability;
 const collectiblePoints = { coin: 10, leaf: 5, seed: 25 };
+const gardenMelody = [523.25, 659.25, 783.99, 659.25, 587.33, 783.99, 880, 783.99];
+
+function playTone(frequency, duration, volume, waveform = "sine", delay = 0) {
+	if (!audioContext || !effectsGain || !soundToggle.checked) return;
+	const start = audioContext.currentTime + delay;
+	const oscillator = audioContext.createOscillator();
+	const envelope = audioContext.createGain();
+	oscillator.type = waveform;
+	oscillator.frequency.setValueAtTime(frequency, start);
+	envelope.gain.setValueAtTime(.0001, start);
+	envelope.gain.exponentialRampToValueAtTime(volume, start + .025);
+	envelope.gain.exponentialRampToValueAtTime(.0001, start + duration);
+	oscillator.connect(envelope);
+	envelope.connect(effectsGain);
+	oscillator.start(start);
+	oscillator.stop(start + duration + .02);
+}
+
+function playSoundEffect(name) {
+	if (!soundToggle.checked) return;
+	switch (name) {
+		case "button":
+			playTone(620, .055, .13, "sine");
+			break;
+		case "step":
+			playTone(165 + Math.random() * 25, .075, .07, "triangle");
+			break;
+		case "collect":
+			playTone(740, .16, .2, "sine");
+			playTone(988, .22, .14, "sine", .09);
+			break;
+		case "complete":
+			[523.25, 659.25, 783.99, 1046.5].forEach((frequency, index) =>
+				playTone(frequency, .48, .18, "sine", index * .13)
+			);
+			break;
+		default:
+			break;
+	}
+}
+
+function playNextGardenNote() {
+	if (!musicGain || !audioContext || !musicToggle.checked) return;
+	const oscillator = audioContext.createOscillator();
+	const envelope = audioContext.createGain();
+	const start = audioContext.currentTime + .02;
+	const frequency = gardenMelody[musicNoteIndex % gardenMelody.length];
+	musicNoteIndex += 1;
+	oscillator.type = "sine";
+	oscillator.frequency.setValueAtTime(frequency, start);
+	envelope.gain.setValueAtTime(.0001, start);
+	envelope.gain.exponentialRampToValueAtTime(.12, start + .1);
+	envelope.gain.exponentialRampToValueAtTime(.0001, start + .72);
+	oscillator.connect(envelope);
+	envelope.connect(musicGain);
+	oscillator.start(start);
+	oscillator.stop(start + .75);
+}
+
+function syncGardenMusic() {
+	if (!audioContext || !musicGain) return;
+	musicGain.gain.setTargetAtTime(musicToggle.checked ? .16 : .0001, audioContext.currentTime, .12);
+	window.clearInterval(musicTimer);
+	musicTimer = 0;
+	if (musicToggle.checked) {
+		playNextGardenNote();
+		musicTimer = window.setInterval(playNextGardenNote, 780);
+	}
+}
+
+function initializeAudio() {
+	if (!audioContext) {
+		const AudioContextConstructor = window.AudioContext;
+		if (!AudioContextConstructor) return;
+		audioContext = new AudioContextConstructor();
+		musicGain = audioContext.createGain();
+		effectsGain = audioContext.createGain();
+		musicGain.gain.value = .0001;
+		effectsGain.gain.value = .5;
+		musicGain.connect(audioContext.destination);
+		effectsGain.connect(audioContext.destination);
+
+		[130.81, 196].forEach((frequency) => {
+			const drone = audioContext.createOscillator();
+			const droneGain = audioContext.createGain();
+			drone.type = "sine";
+			drone.frequency.value = frequency;
+			droneGain.gain.value = .08;
+			drone.connect(droneGain);
+			droneGain.connect(musicGain);
+			drone.start();
+		});
+	}
+	if (audioContext.state === "suspended") {
+		audioContext.resume().catch((error) => console.error("Garden audio could not resume.", error));
+	}
+	if (!musicTimer && musicToggle.checked) syncGardenMusic();
+}
 const collectibleLayouts = [
 	{ id: "coin-1", type: "coin", x: .18, y: .16 },
 	{ id: "leaf-1", type: "leaf", x: .31, y: .18 },
@@ -1209,6 +1315,7 @@ function collectNearbyItems(features) {
 		item.collected = true;
 		collectionCounts[item.type] += 1;
 		playerScore += collectiblePoints[item.type];
+		playSoundEffect("collect");
 		updateCollectionCounts();
 		currentTerrain = "";
 		const label = item.type === "coin" ? "golden coin" : item.type === "leaf" ? "garden leaf" : "glowing seed";
@@ -1222,6 +1329,8 @@ function collectNearbyItems(features) {
 
 function movePlayerBy(deltaX, deltaY) {
 	if (playerHealth <= 0 || levelComplete) return;
+	const previousX = playerPosition.x;
+	const previousY = playerPosition.y;
 	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
 	const features = terrainFeatures();
 	const stepCount = Math.max(1, Math.ceil(Math.hypot(deltaX, deltaY) / 2));
@@ -1270,6 +1379,10 @@ function movePlayerBy(deltaX, deltaY) {
 		collectNearbyItems(features);
 	}
 	layoutPlayer();
+	if ((playerPosition.x !== previousX || playerPosition.y !== previousY) && performance.now() - lastFootstepAt >= 280) {
+		playSoundEffect("step");
+		lastFootstepAt = performance.now();
+	}
 	checkCheckpointReached();
 	if (hasReachedFinish()) {
 		completeLevel();
@@ -1303,6 +1416,7 @@ function hasReachedFinish() {
 function completeLevel() {
 	if (levelComplete) return;
 	levelComplete = true;
+	playSoundEffect("complete");
 	stopPlayerMovement();
 	stopEnemyMovement();
 	gardenHint.classList.add("hidden");
@@ -2589,12 +2703,29 @@ garden.addEventListener("pointerdown", (event) => {
 window.addEventListener("keydown", handleMovementKeyDown);
 window.addEventListener("keyup", handleMovementKeyUp);
 window.addEventListener("blur", stopPlayerMovement);
+document.addEventListener("click", (event) => {
+	if (!event.target.closest("button")) return;
+	initializeAudio();
+	playSoundEffect("button");
+}, true);
 document.addEventListener("visibilitychange", () => {
 	if (document.hidden) {
 		stopPlayerMovement();
 		stopEnemyMovement();
+		window.clearInterval(musicTimer);
+		musicTimer = 0;
+		if (audioContext?.state === "running") {
+			audioContext.suspend().catch((error) => console.error("Garden audio could not pause.", error));
+		}
 	} else if (!game.classList.contains("hidden")) {
 		startEnemyMovement();
+	}
+	if (!document.hidden && audioContext?.state === "suspended") {
+		audioContext.resume()
+			.then(syncGardenMusic)
+			.catch((error) => console.error("Garden audio could not resume.", error));
+	} else if (!document.hidden) {
+		syncGardenMusic();
 	}
 });
 movementButtons.forEach((button) => {
@@ -2637,6 +2768,11 @@ document.querySelectorAll("dialog").forEach((dialog) => {
 motionToggle.addEventListener("change", () => {
 	document.body.classList.toggle("motion-paused", !motionToggle.checked);
 });
+musicToggle.addEventListener("change", () => {
+	initializeAudio();
+	syncGardenMusic();
+});
+soundToggle.addEventListener("change", initializeAudio);
 paletteSelect.addEventListener("change", () => {
 	currentPalette = paletteSelect.value;
 });
