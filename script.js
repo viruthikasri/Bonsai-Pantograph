@@ -39,6 +39,7 @@ const movementButtons = document.querySelectorAll("[data-move]");
 const collectibleWorld = document.querySelector("#garden-collectibles");
 const damageEffects = document.querySelector("#garden-damage-effects");
 const enemyWorld = document.querySelector("#garden-enemies");
+const puzzleWorld = document.querySelector("#garden-puzzles");
 
 const leafPalettes = {
 	garden: ["#738b59", "#84966a", "#9ba577", "#bd9b68"],
@@ -143,12 +144,32 @@ const enemyLayouts = {
 		{ type: "beetle", label: "patrolling beetle", x: .87, y: .62, rangeX: .03, rangeY: 0, speed: .95, phase: 4.1 }
 	]
 };
+const puzzleLayouts = {
+	1: {
+		crates: [{ x: .23, y: .82 }],
+		plates: [{ x: .37, y: .82 }],
+		switches: [{ x: .66, y: .82, label: "Grove lever" }]
+	},
+	2: {
+		crates: [{ x: .16, y: .9 }, { x: .47, y: .9 }],
+		plates: [{ x: .3, y: .9 }, { x: .61, y: .9 }],
+		switches: [{ x: .82, y: .9, label: "Fernwood lever" }]
+	},
+	3: {
+		crates: [{ x: .15, y: .91 }, { x: .44, y: .91 }],
+		plates: [{ x: .29, y: .91 }, { x: .58, y: .91 }],
+		switches: [
+			{ x: .76, y: .91, label: "Sunstone lever" },
+			{ x: .76, y: .73, label: "Sanctuary lever" }
+		]
+	}
+};
 const levelConfigs = {
 	1: {
 		name: "The Gentle Grove",
 		headingLead: "A gentle path",
 		headingSubtitle: "to the garden gate.",
-		instructions: "Follow the winding path to the garden gate. Gather treasures and avoid the roaming snail; critter contact costs a heart.",
+		instructions: "Push the mossy block onto its glowing plate and pull the nearby lever to open the garden gate. Avoid the roaming snail.",
 		startY: .58,
 		finishX: .92,
 		finishY: .58,
@@ -158,7 +179,7 @@ const levelConfigs = {
 		name: "The Moonlit Fernwood",
 		headingLead: "Through the fernwood",
 		headingSubtitle: "beneath the moon.",
-		instructions: "Wind through the moonlit grove, skirt thorn patches, and avoid the beetle and drifting firefly; contact costs a heart.",
+		instructions: "Push both blocks onto their glowing plates and pull the lever to open the lantern gate. Avoid thorns and roaming critters.",
 		startY: .72,
 		finishX: .92,
 		finishY: .5,
@@ -168,7 +189,7 @@ const levelConfigs = {
 		name: "The Sunstone Sanctuary",
 		headingLead: "Climb the sunstone trail",
 		headingSubtitle: "to the final shrine.",
-		instructions: "Follow the high ridge to the sanctuary. Thread between thorn patches and avoid the beetles, firefly, and moth; contact costs a heart.",
+		instructions: "Set both blocks on their plates and pull both levers to open the sanctuary. Avoid thorn patches and roaming critters.",
 		startY: .78,
 		finishX: .92,
 		finishY: .24,
@@ -182,6 +203,11 @@ let playerHealth = maximumHealth;
 let invulnerableUntil = 0;
 let enemyContactUntil = 0;
 let enemies = [];
+let puzzleCrates = [];
+let puzzlePlates = [];
+let puzzleSwitches = [];
+let puzzleDoorOpen = false;
+let puzzleDoorElement;
 let damageTimer;
 let levelComplete = false;
 let currentLevel = 1;
@@ -205,8 +231,18 @@ function showGame(isPlaying) {
 	game.classList.toggle("hidden", !isPlaying);
 	game.setAttribute("aria-hidden", String(!isPlaying));
 	if (isPlaying) {
+		document.querySelector("#game-instructions").textContent = levelConfigs[currentLevel].instructions;
+		gardenHint.textContent = currentLevel === 3
+			? "Push blocks to plates · pull levers · mind the thorns"
+			: currentLevel === 2
+				? "Push blocks to plates · pull levers · dodge thorns"
+				: "Push block to plate · pull the lever · find the gate";
 		resizeCanvas();
 		if (!enemies.length) renderEnemies();
+		if (!puzzleDoorElement) {
+			renderPuzzle();
+			gardenMessage.textContent = getPuzzleHint();
+		}
 		layoutPlayer();
 		if (!cameraPosition) cameraPosition = getCameraTarget();
 		renderCamera();
@@ -463,6 +499,222 @@ function renderEnemies(resetElapsed = true) {
 	updateEnemyPositions();
 }
 
+function renderPuzzle(reset = true) {
+	const layout = puzzleLayouts[currentLevel];
+	if (reset) {
+		puzzleCrates = layout.crates.map(({ x, y }, index) => ({
+			xRatio: x,
+			yRatio: y,
+			sizeRatio: .075,
+			label: `Movable garden block ${index + 1}`
+		}));
+		puzzlePlates = layout.plates.map(({ x, y }, index) => ({
+			xRatio: x,
+			yRatio: y,
+			label: `Pressure plate ${index + 1}`,
+			element: null
+		}));
+		puzzleSwitches = layout.switches.map(({ x, y, label }) => ({
+			xRatio: x,
+			yRatio: y,
+			label,
+			active: false,
+			element: null
+		}));
+		puzzleDoorOpen = false;
+	}
+
+	puzzleWorld.replaceChildren();
+	puzzlePlates.forEach((plate, index) => {
+		plate.element = document.createElement("span");
+		plate.element.className = "puzzle-plate";
+		plate.element.setAttribute("role", "img");
+		plate.element.setAttribute("aria-label", plate.label);
+		puzzleWorld.append(plate.element);
+	});
+	puzzleCrates.forEach((crate) => {
+		crate.element = document.createElement("span");
+		crate.element.className = "puzzle-crate";
+		crate.element.setAttribute("role", "img");
+		crate.element.setAttribute("aria-label", crate.label);
+		puzzleWorld.append(crate.element);
+	});
+	puzzleSwitches.forEach((puzzleSwitch, index) => {
+		puzzleSwitch.element = document.createElement("button");
+		puzzleSwitch.element.type = "button";
+		puzzleSwitch.element.className = "puzzle-switch";
+		puzzleSwitch.element.textContent = "↟";
+		puzzleSwitch.element.setAttribute("aria-label", `Pull ${puzzleSwitch.label}`);
+		puzzleSwitch.element.addEventListener("click", (event) => {
+			event.stopPropagation();
+			activatePuzzleSwitch(index);
+		});
+		puzzleWorld.append(puzzleSwitch.element);
+	});
+
+	puzzleDoorElement = document.createElement("span");
+	puzzleDoorElement.className = "puzzle-door";
+	puzzleDoorElement.setAttribute("role", "img");
+	puzzleWorld.append(puzzleDoorElement);
+	updatePuzzleElements();
+	updatePuzzleState(false);
+}
+
+function getPuzzleHint() {
+	const crateCount = puzzleCrates.length;
+	const switchCount = puzzleSwitches.length;
+	return `Push ${crateCount > 1 ? "each block onto its glowing plate" : "the block onto its glowing plate"} and pull ${switchCount > 1 ? "both levers" : "the lever"} to open the garden door.`;
+}
+
+function getPuzzleDoorBounds() {
+	const finish = getFinishPoint();
+	const width = worldSize.width * .09;
+	const height = worldSize.height * .16;
+	return {
+		left: finish.x - width / 2,
+		right: finish.x + width / 2,
+		top: finish.y - height,
+		bottom: finish.y + 4
+	};
+}
+
+function updatePuzzleElements() {
+	const shortSide = Math.min(worldSize.width, worldSize.height);
+	puzzlePlates.forEach((plate) => {
+		plate.x = worldSize.width * plate.xRatio;
+		plate.y = worldSize.height * plate.yRatio;
+		plate.radius = shortSide * .032;
+		plate.element.style.left = `${plate.x}px`;
+		plate.element.style.top = `${plate.y}px`;
+	});
+	puzzleCrates.forEach((crate) => {
+		crate.x = worldSize.width * crate.xRatio;
+		crate.y = worldSize.height * crate.yRatio;
+		crate.size = shortSide * crate.sizeRatio;
+		crate.element.style.left = `${crate.x}px`;
+		crate.element.style.top = `${crate.y}px`;
+		crate.element.style.width = `${crate.size}px`;
+		crate.element.style.height = `${crate.size}px`;
+	});
+	puzzleSwitches.forEach((puzzleSwitch) => {
+		puzzleSwitch.x = worldSize.width * puzzleSwitch.xRatio;
+		puzzleSwitch.y = worldSize.height * puzzleSwitch.yRatio;
+		puzzleSwitch.element.style.left = `${puzzleSwitch.x}px`;
+		puzzleSwitch.element.style.top = `${puzzleSwitch.y}px`;
+		puzzleSwitch.element.classList.toggle("is-active", puzzleSwitch.active);
+		puzzleSwitch.element.setAttribute("aria-pressed", String(puzzleSwitch.active));
+	});
+	if (puzzleDoorElement) {
+		const door = getPuzzleDoorBounds();
+		puzzleDoorElement.style.left = `${(door.left + door.right) / 2}px`;
+		puzzleDoorElement.style.top = `${door.bottom - 2}px`;
+		puzzleDoorElement.style.width = `${door.right - door.left}px`;
+		puzzleDoorElement.style.height = `${door.bottom - door.top}px`;
+		puzzleDoorElement.classList.toggle("is-open", puzzleDoorOpen);
+		puzzleDoorElement.setAttribute("aria-label", puzzleDoorOpen ? "Garden door open" : "Garden door locked");
+	}
+}
+
+function isCrateOnPlate(crate, plate) {
+	return Math.hypot(crate.x - plate.x, crate.y - plate.y) <= plate.radius * .72;
+}
+
+function updatePuzzleState(showMessage = true) {
+	puzzlePlates.forEach((plate, index) => {
+		const pressed = Boolean(puzzleCrates[index] && isCrateOnPlate(puzzleCrates[index], plate));
+		plate.element?.classList.toggle("is-pressed", pressed);
+	});
+	const platesPressed = puzzlePlates.every((plate, index) =>
+		Boolean(puzzleCrates[index] && isCrateOnPlate(puzzleCrates[index], plate))
+	);
+	const switchesActive = puzzleSwitches.every((puzzleSwitch) => puzzleSwitch.active);
+	const wasOpen = puzzleDoorOpen;
+	puzzleDoorOpen = platesPressed && switchesActive;
+	if (puzzleDoorElement) {
+		puzzleDoorElement.classList.toggle("is-open", puzzleDoorOpen);
+		puzzleDoorElement.setAttribute("aria-label", puzzleDoorOpen ? "Garden door open" : "Garden door locked");
+	}
+	if (!showMessage || wasOpen === puzzleDoorOpen) return;
+	gardenMessage.textContent = puzzleDoorOpen
+		? "The garden door swings open! Find the gate."
+		: "The door closed. Set every plate and lever again to reopen it.";
+}
+
+function activatePuzzleSwitch(index, requireProximity = false) {
+	if (playerHealth <= 0 || levelComplete) return;
+	const puzzleSwitch = puzzleSwitches[index];
+	if (!puzzleSwitch) return;
+	if (requireProximity) {
+		const playerX = playerPosition.x + player.offsetWidth / 2;
+		const playerY = worldSize.height - playerPosition.y - player.offsetHeight / 2;
+		if (Math.hypot(playerX - puzzleSwitch.x, playerY - puzzleSwitch.y) > Math.min(worldSize.width, worldSize.height) * .075) {
+			gardenMessage.textContent = `Move closer to the ${puzzleSwitch.label.toLowerCase()} to pull it.`;
+			return;
+		}
+	}
+	puzzleSwitch.active = !puzzleSwitch.active;
+	updatePuzzleElements();
+	updatePuzzleState();
+	if (!puzzleDoorOpen) {
+		gardenMessage.textContent = puzzleSwitch.active
+			? `${puzzleSwitch.label} is on. Set every block on its glowing plate.`
+			: `${puzzleSwitch.label} is off.`;
+	}
+}
+
+function crateAt(footprint) {
+	return puzzleCrates.find((crate) => {
+		const halfSize = crate.size / 2;
+		return footprint.right > crate.x - halfSize && footprint.left < crate.x + halfSize
+			&& footprint.bottom > crate.y - halfSize && footprint.top < crate.y + halfSize;
+	});
+}
+
+function rectanglesOverlap(first, second) {
+	return first.left < second.right && first.right > second.left
+		&& first.top < second.bottom && first.bottom > second.top;
+}
+
+function canMoveCrate(crate, x, y, features) {
+	const halfSize = crate.size / 2;
+	const bounds = {
+		left: x - halfSize,
+		right: x + halfSize,
+		top: y - halfSize,
+		bottom: y + halfSize
+	};
+	if (bounds.left < 4 || bounds.right > worldSize.width - 4
+		|| bounds.top < 4 || bounds.bottom > worldSize.height - 4
+		|| isBlockedByPond(bounds, features)
+		|| obstacleAt(bounds, features.obstacles)
+		|| rectanglesOverlap(bounds, getPuzzleDoorBounds()) && !puzzleDoorOpen) return false;
+	return !puzzleCrates.some((other) => {
+		if (other === crate) return false;
+		const otherHalf = other.size / 2;
+		return rectanglesOverlap(bounds, {
+			left: other.x - otherHalf,
+			right: other.x + otherHalf,
+			top: other.y - otherHalf,
+			bottom: other.y + otherHalf
+		});
+	});
+}
+
+function tryPushCrate(footprint, deltaX, deltaY, features) {
+	const crate = crateAt(footprint);
+	if (!crate) return false;
+	const nextX = crate.x + deltaX;
+	const nextY = crate.y - deltaY;
+	if (!canMoveCrate(crate, nextX, nextY, features)) return false;
+	crate.x = nextX;
+	crate.y = nextY;
+	crate.xRatio = nextX / worldSize.width;
+	crate.yRatio = nextY / worldSize.height;
+	updatePuzzleElements();
+	updatePuzzleState();
+	return true;
+}
+
 function updateEnemyPositions() {
 	enemies.forEach((enemy) => {
 		const angle = enemyElapsed * enemy.speed + enemy.phase;
@@ -706,7 +958,7 @@ function obstacleAt(footprint, obstacles = terrainFeatures().obstacles) {
 	});
 }
 
-function checkPlayerPosition(x, bottomOffset, dimensions, features) {
+function checkPlayerPosition(x, bottomOffset, dimensions, features, ignoredCrate = null) {
 	const { width, height } = dimensions;
 	if (x < 4 || x + width > worldSize.width - 4
 		|| bottomOffset < 4 || bottomOffset + height > worldSize.height - 4) {
@@ -717,7 +969,24 @@ function checkPlayerPosition(x, bottomOffset, dimensions, features) {
 	if (isBlockedByPond(footprint, features)) return { blocked: true, reason: "pond" };
 	const obstacle = obstacleAt(footprint, features.obstacles);
 	if (obstacle) return { blocked: true, reason: "obstacle", obstacle };
+	if (!puzzleDoorOpen && rectanglesOverlap(footprint, getPuzzleDoorBounds())) {
+		return { blocked: true, reason: "door" };
+	}
+	const crate = crateAt(footprint);
+	if (crate && crate !== ignoredCrate) return { blocked: true, reason: "crate", crate };
 	return { blocked: false, reason: "" };
+}
+
+function checkPlayerMove(x, bottomOffset, deltaX, deltaY, dimensions, features) {
+	let result = checkPlayerPosition(x, bottomOffset, dimensions, features);
+	if (result.reason === "crate") {
+		const crate = result.crate;
+		const footprint = getPlayerFootprint(x, bottomOffset, dimensions);
+		if (tryPushCrate(footprint, deltaX, deltaY, features)) {
+			result = checkPlayerPosition(x, bottomOffset, dimensions, features, crate);
+		}
+	}
+	return result;
 }
 
 function collectNearbyItems(features) {
@@ -751,7 +1020,14 @@ function movePlayerBy(deltaX, deltaY) {
 	let damagingObstacle = null;
 
 	for (let step = 0; step < stepCount; step += 1) {
-		const diagonal = checkPlayerPosition(playerPosition.x + stepX, playerPosition.y + stepY, dimensions, features);
+		const diagonal = checkPlayerMove(
+			playerPosition.x + stepX,
+			playerPosition.y + stepY,
+			stepX,
+			stepY,
+			dimensions,
+			features
+		);
 		if (!diagonal.blocked) {
 			playerPosition.x += stepX;
 			playerPosition.y += stepY;
@@ -764,7 +1040,7 @@ function movePlayerBy(deltaX, deltaY) {
 		}
 		if (diagonal.obstacle?.type === "thorn") damagingObstacle = diagonal.obstacle;
 
-		const horizontal = checkPlayerPosition(playerPosition.x + stepX, playerPosition.y, dimensions, features);
+		const horizontal = checkPlayerMove(playerPosition.x + stepX, playerPosition.y, stepX, 0, dimensions, features);
 		if (!horizontal.blocked) playerPosition.x += stepX;
 		else if (!blockedReason) {
 			blockedReason = horizontal.reason;
@@ -772,7 +1048,7 @@ function movePlayerBy(deltaX, deltaY) {
 		}
 		if (horizontal.obstacle?.type === "thorn") damagingObstacle = horizontal.obstacle;
 
-		const vertical = checkPlayerPosition(playerPosition.x, playerPosition.y + stepY, dimensions, features);
+		const vertical = checkPlayerMove(playerPosition.x, playerPosition.y + stepY, 0, stepY, dimensions, features);
 		if (!vertical.blocked) playerPosition.y += stepY;
 		else if (!blockedReason) {
 			blockedReason = vertical.reason;
@@ -801,6 +1077,7 @@ function getFinishPoint() {
 }
 
 function hasReachedFinish() {
+	if (!puzzleDoorOpen) return false;
 	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
 	const footprint = getPlayerFootprint(playerPosition.x, playerPosition.y, dimensions);
 	const finish = getFinishPoint();
@@ -852,10 +1129,10 @@ function updateLevelPresentation() {
 	garden.classList.toggle("garden--level-three", currentLevel === 3);
 	gardenMessage.textContent = config.message;
 	gardenHint.textContent = currentLevel === 3
-		? "Mind the thorns · cross the stone pools"
+		? "Push blocks to plates · pull levers · mind the thorns"
 		: currentLevel === 2
-			? "Dodge thorn patches · WASD / arrows to move"
-			: "Follow the path · WASD / arrows to move";
+			? "Push blocks to plates · pull levers · dodge thorns"
+			: "Push block to plate · pull the lever · find the gate";
 }
 
 function enterLevel(level) {
@@ -870,10 +1147,12 @@ function enterLevel(level) {
 	playerPosition = undefined;
 	renderCollectibles();
 	renderEnemies();
+	renderPuzzle();
 	layoutPlayer();
 	cameraPosition = getCameraTarget();
 	renderCamera();
 	drawBonsai();
+	gardenMessage.textContent = getPuzzleHint();
 	startEnemyMovement();
 	garden.focus({ preventScroll: true });
 }
@@ -893,6 +1172,10 @@ function updateTerrainFeedback(blockedReason = "", nearbyObstacle = null, featur
 		? "On the stepping stones — carefully across."
 		: nearbyObstacle
 			? obstacleMessage(nearbyObstacle)
+			: blockedReason === "door"
+				? "The garden door is locked. Solve the switch-and-block puzzle."
+				: blockedReason === "crate"
+					? "Push the block in another direction to move it."
 			: blockedReason === "pond" || nearPond
 				? "Pond ahead — follow the stepping stones."
 				: "";
@@ -986,6 +1269,25 @@ function stopPlayerMovement() {
 }
 
 function handleMovementKeyDown(event) {
+	if (event.code === "Space" && event.target.closest(".puzzle-switch")) return;
+	if ((event.code === "KeyE" || event.code === "Space") && !event.repeat
+		&& playerHealth > 0 && !levelComplete && !game.classList.contains("hidden")
+		&& !document.querySelector("dialog[open]")) {
+		event.preventDefault();
+		const playerX = playerPosition.x + player.offsetWidth / 2;
+		const playerY = worldSize.height - playerPosition.y - player.offsetHeight / 2;
+		const range = Math.min(worldSize.width, worldSize.height) * .075;
+		const nearbySwitch = puzzleSwitches
+			.map((puzzleSwitch, index) => ({
+				index,
+				distance: Math.hypot(playerX - puzzleSwitch.x, playerY - puzzleSwitch.y)
+			}))
+			.filter(({ distance }) => distance <= range)
+			.sort((first, second) => first.distance - second.distance)[0];
+		if (nearbySwitch) activatePuzzleSwitch(nearbySwitch.index, true);
+		else gardenMessage.textContent = "Move closer to a lever, then press E to pull it.";
+		return;
+	}
 	const direction = movementKeys[event.code];
 	if (!direction || playerHealth <= 0 || levelComplete || game.classList.contains("hidden") || document.querySelector("dialog[open]")) return;
 	if (event.target.closest("input, select, textarea, [contenteditable='true']")) return;
@@ -1017,6 +1319,7 @@ function resizeCanvas() {
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 	renderCollectibles();
 	renderEnemies(false);
+	if (puzzleDoorElement) renderPuzzle(false);
 	updateCollectionCounts();
 	layoutPlayer();
 	if (!cameraPosition) cameraPosition = getCameraTarget();
@@ -1979,7 +2282,7 @@ function drawBonsai() {
 }
 
 function growTree(event) {
-	if (event.target.closest(".garden__pad, .garden__finish")) return;
+	if (event.target.closest(".garden__pad, .garden__finish, .puzzle-switch, .puzzle-crate")) return;
 	if (levelComplete) return;
 	const bounds = garden.getBoundingClientRect();
 	const x = event.clientX - bounds.left + cameraPosition.x;
@@ -2026,12 +2329,14 @@ function resetGarden() {
 	damageEffects.replaceChildren();
 	renderCollectibles();
 	renderEnemies();
+	renderPuzzle();
 	updateCollectionCounts();
 	updateHealthDisplay();
 	layoutPlayer();
 	cameraPosition = getCameraTarget();
 	renderCamera();
 	drawBonsai();
+	gardenMessage.textContent = getPuzzleHint();
 	startEnemyMovement();
 }
 

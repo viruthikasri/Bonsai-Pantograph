@@ -277,6 +277,22 @@ h2 em { color: #778263; font-weight: 500; }
 .garden__ground { position: absolute; top: 58%; right: 12%; left: 12%; z-index: 1; height: 1px; background: rgba(54, 74, 47, .32); pointer-events: none; }
 .garden__collectibles { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
 .garden__enemies { position: absolute; inset: 0; z-index: 3; overflow: visible; pointer-events: none; }
+.garden__puzzles { position: absolute; inset: 0; z-index: 3; overflow: visible; pointer-events: none; }
+.puzzle-plate, .puzzle-crate, .puzzle-switch, .puzzle-door { position: absolute; display: block; transform: translate(-50%, -50%); }
+.puzzle-plate { width: 42px; height: 15px; border: 2px solid rgba(58, 76, 47, .82); border-radius: 50%; background: radial-gradient(ellipse, rgba(247, 220, 130, .76), rgba(130, 151, 92, .58) 58%, rgba(62, 82, 54, .7)); box-shadow: 0 0 12px rgba(248, 219, 131, .54), inset 0 0 0 3px rgba(239, 230, 190, .34); transition: filter 180ms ease, box-shadow 180ms ease; }
+.puzzle-plate.is-pressed { filter: brightness(1.35); box-shadow: 0 0 20px 5px rgba(255, 227, 139, .83), inset 0 0 0 3px rgba(255, 248, 207, .7); }
+.puzzle-crate { z-index: 1; border: 2px solid #674b32; border-radius: 6px; background: linear-gradient(145deg, #ae8a57, #79583b 68%, #5f4933); box-shadow: inset 0 0 0 4px rgba(225, 193, 128, .28), 0 5px 8px rgba(36, 44, 31, .3); pointer-events: none; }
+.puzzle-crate::before, .puzzle-crate::after { position: absolute; content: ""; }
+.puzzle-crate::before { inset: 18% 44%; border-right: 2px solid rgba(64, 54, 38, .56); border-left: 2px solid rgba(64, 54, 38, .56); }
+.puzzle-crate::after { inset: 44% 15%; border-top: 2px solid rgba(226, 198, 139, .56); border-bottom: 2px solid rgba(226, 198, 139, .56); }
+.puzzle-switch { z-index: 2; width: 34px; height: 42px; padding: 0; border: 0; border-radius: 50%; color: #fff3bd; background: transparent; cursor: pointer; font: 700 20px/1 Georgia, serif; text-shadow: 0 1px 3px #473c2b; pointer-events: auto; filter: drop-shadow(0 2px 3px rgba(40, 45, 31, .38)); transition: color 160ms ease, filter 160ms ease, transform 160ms ease; }
+.puzzle-switch::before { position: absolute; bottom: 1px; left: 7px; width: 20px; height: 7px; border: 2px solid #634a31; border-radius: 50%; background: #b38a54; content: ""; }
+.puzzle-switch:hover, .puzzle-switch:focus-visible { color: #fff; filter: drop-shadow(0 0 8px #f4d988); outline: none; }
+.puzzle-switch:focus-visible { outline: 2px solid #fff3bd; outline-offset: 3px; }
+.puzzle-switch.is-active { color: #d3f0a2; transform: translate(-50%, -50%) rotate(35deg); filter: drop-shadow(0 0 10px rgba(212, 243, 163, .92)); }
+.puzzle-door { z-index: 2; border: 3px solid #5b402c; border-radius: 4px 4px 1px 1px; background: repeating-linear-gradient(90deg, #8e6540 0 22%, #6f4f35 23% 29%); box-shadow: inset 0 0 0 4px rgba(206, 166, 102, .36), 0 4px 8px rgba(35, 44, 31, .3); transform-origin: left center; transition: transform 650ms cubic-bezier(.2, .7, .2, 1), filter 220ms ease; pointer-events: none; }
+.puzzle-door::after { position: absolute; top: 50%; right: 12%; width: 8px; height: 8px; border: 2px solid #efd78d; border-radius: 50%; background: #8d7447; content: ""; }
+.puzzle-door.is-open { transform: translate(-50%, -50%) perspective(220px) rotateY(68deg); filter: brightness(.8); }
 .garden__damage-effects { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
 .garden__finish { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 22px; background: rgba(25, 49, 37, .3); backdrop-filter: blur(3px); }
 .garden__finish[hidden], .garden__finish.hidden { display: none; }
