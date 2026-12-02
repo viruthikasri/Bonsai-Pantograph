@@ -203,6 +203,10 @@ h2 em { color: #778263; font-weight: 500; }
 .game__instructions { margin: 22px 0 24px; color: var(--muted); font-size: 14px; line-height: 1.7; }
 .growth-status { display: flex; align-items: center; gap: 9px; color: #6a775e; font-size: 12px; }
 .growth-status__dot { width: 8px; height: 8px; border-radius: 50%; background: #c57d58; }
+.score-card { display: flex; width: fit-content; min-width: 154px; align-items: baseline; gap: 7px; margin-top: 20px; padding: 10px 15px; border: 1px solid rgba(32, 55, 45, .16); border-radius: 4px; color: #f7f1dc; background: linear-gradient(135deg, #284b3a, #18372d); box-shadow: 0 5px 14px rgba(32, 55, 45, .12); }
+.score-card__label { margin-right: auto; color: rgba(247, 241, 220, .82); font-size: 11px; letter-spacing: .3px; }
+.score-card__value { color: #f1d38f; font-family: "Playfair Display", Georgia, serif; font-size: 25px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.score-card__points { color: rgba(247, 241, 220, .72); font-size: 9px; }
 .collectible-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 21px; }
 .collectible-count { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid rgba(32, 55, 45, .13); border-radius: 99px; color: #68755e; background: rgba(255, 253, 242, .52); font-size: 10px; }
 .collectible-count > span:first-child { color: #bd8a43; font-size: 13px; }
@@ -445,7 +449,8 @@ h2 em { color: #778263; font-weight: 500; }
 	.eyebrow--dark { margin-bottom: 15px; }
 	h2 { font-size: 45px; }
 	.game__instructions { margin: 13px 0 16px; }
-	.collectible-counts { gap: 6px; margin-top: 14px; }
+	.score-card { margin-top: 14px; }
+	.collectible-counts { gap: 6px; margin-top: 12px; }
 	.collectible-count { min-height: 32px; padding: 5px 8px; }
 	.garden { max-width: none; }
 	.garden__pad { right: 7px; bottom: 26px; width: 82px; height: 82px; }

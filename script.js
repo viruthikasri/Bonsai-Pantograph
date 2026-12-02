@@ -8,6 +8,7 @@ const world = document.querySelector("#garden-world");
 const canvas = document.querySelector("#bonsai-canvas");
 const context = canvas.getContext("2d");
 const growthCount = document.querySelector("#growth-count");
+const scoreCount = document.querySelector("#score-count");
 const coinCount = document.querySelector("#coin-count");
 const foundLeafCount = document.querySelector("#found-leaf-count");
 const seedCount = document.querySelector("#seed-count");
@@ -59,6 +60,7 @@ const movementVectors = {
 	right: [1, 0]
 };
 const movementSpeed = 190;
+const collectiblePoints = { coin: 10, leaf: 5, seed: 25 };
 const collectibleLayouts = [
 	{ id: "coin-1", type: "coin", x: .18, y: .16 },
 	{ id: "leaf-1", type: "leaf", x: .31, y: .18 },
@@ -76,6 +78,7 @@ const collectibleLayouts = [
 ];
 let collectibles = [];
 let collectionCounts = { coin: 0, leaf: 0, seed: 0 };
+let playerScore = 0;
 const pondLayouts = [
 	{ x: .75, y: .35, radiusX: .13, radiusY: .115 },
 	{ x: .32, y: .76, radiusX: .085, radiusY: .075 }
@@ -194,6 +197,7 @@ function terrainFeatures() {
 }
 
 function updateCollectionCounts() {
+	scoreCount.textContent = String(playerScore);
 	coinCount.textContent = String(collectionCounts.coin);
 	foundLeafCount.textContent = String(collectionCounts.leaf);
 	seedCount.textContent = String(collectionCounts.seed);
@@ -396,11 +400,13 @@ function collectNearbyItems(features) {
 		if (item.collected || !rectangleIntersectsEllipse(footprint, item, item.radius, item.radius)) return;
 		item.collected = true;
 		collectionCounts[item.type] += 1;
+		playerScore += collectiblePoints[item.type];
 		updateCollectionCounts();
 		currentTerrain = "";
 		const label = item.type === "coin" ? "golden coin" : item.type === "leaf" ? "garden leaf" : "glowing seed";
-		collectionAnnouncement.textContent = `Collected a ${label}.`;
-		gardenMessage.textContent = `You found a ${label}!`;
+		const points = collectiblePoints[item.type];
+		collectionAnnouncement.textContent = `Collected a ${label}. ${points} points. Total score: ${playerScore}.`;
+		gardenMessage.textContent = `You found a ${label}! +${points} points`;
 		item.element?.classList.add("is-collecting");
 		window.setTimeout(() => item.element?.remove(), 480);
 	});
@@ -1172,6 +1178,7 @@ function growTree(event) {
 function resetGarden() {
 	leaves = [];
 	collectionCounts = { coin: 0, leaf: 0, seed: 0 };
+	playerScore = 0;
 	collectibles = [];
 	growthCount.textContent = "0 leaves grown";
 	collectionAnnouncement.textContent = "";
