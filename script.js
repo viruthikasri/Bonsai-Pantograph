@@ -38,6 +38,7 @@ const player = document.querySelector("#player");
 const movementButtons = document.querySelectorAll("[data-move]");
 const collectibleWorld = document.querySelector("#garden-collectibles");
 const damageEffects = document.querySelector("#garden-damage-effects");
+const enemyWorld = document.querySelector("#garden-enemies");
 
 const leafPalettes = {
 	garden: ["#738b59", "#84966a", "#9ba577", "#bd9b68"],
@@ -52,6 +53,9 @@ let worldSize = { width: 0, height: 0 };
 let cameraPosition;
 let movementFrame = 0;
 let lastMovementFrame = null;
+let enemyFrame = 0;
+let lastEnemyFrame = null;
+let enemyElapsed = 0;
 let walkTimer;
 const heldKeys = new Set();
 const heldPadDirections = new Set();
@@ -76,6 +80,8 @@ const movementVectors = {
 const movementSpeed = 190;
 const maximumHealth = 3;
 const damageInvulnerability = 1000;
+const enemyContactRadius = 21;
+const enemyContactCooldown = damageInvulnerability;
 const collectiblePoints = { coin: 10, leaf: 5, seed: 25 };
 const collectibleLayouts = [
 	{ id: "coin-1", type: "coin", x: .18, y: .16 },
@@ -122,12 +128,27 @@ const levelThreeCollectibleLayouts = [
 	{ id: "l3-coin-5", type: "coin", x: .57, y: .82 },
 	{ id: "l3-leaf-5", type: "leaf", x: .78, y: .74 }
 ];
+const enemyLayouts = {
+	1: [
+		{ type: "snail", label: "wandering snail", x: .48, y: .57, rangeX: .055, rangeY: 0, speed: .55, phase: 0 }
+	],
+	2: [
+		{ type: "beetle", label: "patrolling beetle", x: .43, y: .81, rangeX: .055, rangeY: 0, speed: .85, phase: .8 },
+		{ type: "firefly", label: "glowing firefly", x: .84, y: .52, rangeX: .04, rangeY: .06, speed: .7, phase: 2.2 }
+	],
+	3: [
+		{ type: "beetle", label: "patrolling beetle", x: .23, y: .48, rangeX: .04, rangeY: 0, speed: 1.05, phase: .3 },
+		{ type: "firefly", label: "glowing firefly", x: .53, y: .22, rangeX: .04, rangeY: .055, speed: .8, phase: 1.5 },
+		{ type: "moth", label: "hovering moth", x: .72, y: .82, rangeX: .045, rangeY: .035, speed: .65, phase: 2.8 },
+		{ type: "beetle", label: "patrolling beetle", x: .87, y: .62, rangeX: .03, rangeY: 0, speed: .95, phase: 4.1 }
+	]
+};
 const levelConfigs = {
 	1: {
 		name: "The Gentle Grove",
 		headingLead: "A gentle path",
 		headingSubtitle: "to the garden gate.",
-		instructions: "Follow the winding path to the garden gate. Gather treasures and wander around the rocks along the way.",
+		instructions: "Follow the winding path to the garden gate. Gather treasures and avoid the roaming snail; critter contact costs a heart.",
 		startY: .58,
 		finishX: .92,
 		finishY: .58,
@@ -137,7 +158,7 @@ const levelConfigs = {
 		name: "The Moonlit Fernwood",
 		headingLead: "Through the fernwood",
 		headingSubtitle: "beneath the moon.",
-		instructions: "Wind through the moonlit grove, skirt thorn patches, and weave around fallen logs to reach the lantern gate.",
+		instructions: "Wind through the moonlit grove, skirt thorn patches, and avoid the beetle and drifting firefly; contact costs a heart.",
 		startY: .72,
 		finishX: .92,
 		finishY: .5,
@@ -147,7 +168,7 @@ const levelConfigs = {
 		name: "The Sunstone Sanctuary",
 		headingLead: "Climb the sunstone trail",
 		headingSubtitle: "to the final shrine.",
-		instructions: "Follow the high ridge to the sanctuary. Thread between thorn patches, cross stepping stones, and weave around fallen timber.",
+		instructions: "Follow the high ridge to the sanctuary. Thread between thorn patches and avoid the beetles, firefly, and moth; contact costs a heart.",
 		startY: .78,
 		finishX: .92,
 		finishY: .24,
@@ -159,6 +180,8 @@ let collectionCounts = { coin: 0, leaf: 0, seed: 0 };
 let playerScore = 0;
 let playerHealth = maximumHealth;
 let invulnerableUntil = 0;
+let enemyContactUntil = 0;
+let enemies = [];
 let damageTimer;
 let levelComplete = false;
 let currentLevel = 1;
@@ -183,13 +206,16 @@ function showGame(isPlaying) {
 	game.setAttribute("aria-hidden", String(!isPlaying));
 	if (isPlaying) {
 		resizeCanvas();
+		if (!enemies.length) renderEnemies();
 		layoutPlayer();
 		if (!cameraPosition) cameraPosition = getCameraTarget();
 		renderCamera();
 		drawBonsai();
+		startEnemyMovement();
 		garden.focus({ preventScroll: true });
 	} else {
 		stopPlayerMovement();
+		stopEnemyMovement();
 	}
 }
 
@@ -364,14 +390,14 @@ function showDamageEffect() {
 	window.setTimeout(() => burst.remove(), 650);
 }
 
-function takeDamage() {
+function takeDamage(cause = "Ouch! The brambles hurt Moss.") {
 	if (playerHealth <= 0 || performance.now() < invulnerableUntil) return;
 	playerHealth = Math.max(0, playerHealth - 1);
 	invulnerableUntil = performance.now() + damageInvulnerability;
 	updateHealthDisplay();
 	showDamageEffect();
 	const message = playerHealth
-		? `Ouch! The brambles hurt Moss. ${playerHealth} hearts left.`
+		? `${cause} ${playerHealth} hearts left.`
 		: "Moss is out of hearts. Start over to restore health.";
 	gardenMessage.textContent = message;
 	healthAnnouncement.textContent = message;
@@ -379,6 +405,7 @@ function takeDamage() {
 
 	if (!playerHealth) {
 		stopPlayerMovement();
+		stopEnemyMovement();
 		heldKeys.clear();
 		heldPadDirections.clear();
 	}
@@ -412,6 +439,120 @@ function renderCollectibles() {
 		item.element = element;
 		collectibleWorld.append(element);
 	});
+}
+
+function renderEnemies(resetElapsed = true) {
+	if (resetElapsed) {
+		enemyElapsed = 0;
+		enemyContactUntil = 0;
+	}
+	enemies = enemyLayouts[currentLevel].map((layout) => {
+		const element = document.createElement("span");
+		element.className = `garden-enemy garden-enemy--${layout.type}`;
+		element.setAttribute("role", "img");
+		element.setAttribute("aria-label", layout.label);
+		["shadow", "body", "shell", "wings", "eyes", "legs"].forEach((part) => {
+			const detail = document.createElement("span");
+			detail.className = `garden-enemy__${part}`;
+			detail.setAttribute("aria-hidden", "true");
+			element.append(detail);
+		});
+		return { ...layout, baseX: layout.x, baseY: layout.y, element, x: 0, y: 0, previousX: 0 };
+	});
+	enemyWorld.replaceChildren(...enemies.map((enemy) => enemy.element));
+	updateEnemyPositions();
+}
+
+function updateEnemyPositions() {
+	enemies.forEach((enemy) => {
+		const angle = enemyElapsed * enemy.speed + enemy.phase;
+		enemy.previousX = enemy.x;
+		enemy.x = worldSize.width * enemy.baseX + Math.sin(angle) * worldSize.width * enemy.rangeX;
+		enemy.y = worldSize.height * enemy.baseY
+			+ (enemy.type === "firefly"
+				? Math.sin(angle * 1.65) * worldSize.height * enemy.rangeY
+				: enemy.type === "moth"
+					? Math.cos(angle * .8) * worldSize.height * enemy.rangeY
+					: 0);
+		enemy.element.style.left = `${enemy.x}px`;
+		enemy.element.style.top = `${enemy.y}px`;
+		enemy.element.classList.toggle("is-facing-left", enemy.x < enemy.previousX);
+	});
+}
+
+function enemyTouchesPlayer(enemy) {
+	const playerTop = worldSize.height - playerPosition.y - player.offsetHeight * .82;
+	const footprint = {
+		left: playerPosition.x + player.offsetWidth * .2,
+		right: playerPosition.x + player.offsetWidth * .8,
+		top: playerTop,
+		bottom: worldSize.height - playerPosition.y - player.offsetHeight * .13
+	};
+	return rectangleIntersectsEllipse(footprint, {
+		x: enemy.x,
+		y: enemy.y,
+		radiusX: enemyContactRadius,
+		radiusY: enemyContactRadius
+	});
+}
+
+function knockBackPlayer(enemy) {
+	const playerCenterX = playerPosition.x + player.offsetWidth / 2;
+	const playerCenterY = worldSize.height - playerPosition.y - player.offsetHeight / 2;
+	let distanceX = playerCenterX - enemy.x;
+	let distanceY = playerCenterY - enemy.y;
+	const distance = Math.hypot(distanceX, distanceY);
+	if (distance < .001) distanceX = enemy.previousX < enemy.x ? -1 : 1;
+	const normalizedDistance = Math.hypot(distanceX, distanceY);
+	distanceX /= normalizedDistance;
+	distanceY /= normalizedDistance;
+
+	const knockback = 28;
+	const nextX = playerPosition.x + distanceX * knockback;
+	const nextY = playerPosition.y - distanceY * knockback;
+	if (checkPlayerPosition(nextX, nextY, { width: player.offsetWidth, height: player.offsetHeight }, terrainFeatures()).blocked) return;
+	playerPosition = { x: nextX, y: nextY };
+	layoutPlayer();
+	startPlayerMovement();
+}
+
+function updateEnemyMovement(timestamp) {
+	enemyFrame = 0;
+	if (game.classList.contains("hidden") || document.hidden || levelComplete || playerHealth <= 0) {
+		lastEnemyFrame = null;
+		return;
+	}
+
+	const elapsed = lastEnemyFrame === null ? 0 : Math.min((timestamp - lastEnemyFrame) / 1000, .05);
+	lastEnemyFrame = timestamp;
+	if (!document.querySelector("dialog[open]")) {
+		if (!document.body.classList.contains("motion-paused")) enemyElapsed += elapsed;
+		updateEnemyPositions();
+		const now = performance.now();
+		if (now >= enemyContactUntil) {
+			const touchingEnemy = enemies.find(enemyTouchesPlayer);
+			if (touchingEnemy && now >= invulnerableUntil) {
+				enemyContactUntil = now + enemyContactCooldown;
+				takeDamage(`A ${touchingEnemy.label} bumped Moss.`);
+				if (playerHealth > 0) knockBackPlayer(touchingEnemy);
+			}
+		}
+	}
+	if (playerHealth <= 0) return;
+	enemyFrame = window.requestAnimationFrame(updateEnemyMovement);
+}
+
+function startEnemyMovement() {
+	if (!enemyFrame && !document.hidden && !levelComplete && playerHealth > 0) {
+		lastEnemyFrame = null;
+		enemyFrame = window.requestAnimationFrame(updateEnemyMovement);
+	}
+}
+
+function stopEnemyMovement() {
+	if (enemyFrame) window.cancelAnimationFrame(enemyFrame);
+	enemyFrame = 0;
+	lastEnemyFrame = null;
 }
 
 updateHealthDisplay();
@@ -673,6 +814,7 @@ function completeLevel() {
 	if (levelComplete) return;
 	levelComplete = true;
 	stopPlayerMovement();
+	stopEnemyMovement();
 	gardenHint.classList.add("hidden");
 	completionEyebrow.textContent = `Level ${currentLevel} complete`;
 	if (currentLevel < 3) {
@@ -727,10 +869,12 @@ function enterLevel(level) {
 	collectibles = [];
 	playerPosition = undefined;
 	renderCollectibles();
+	renderEnemies();
 	layoutPlayer();
 	cameraPosition = getCameraTarget();
 	renderCamera();
 	drawBonsai();
+	startEnemyMovement();
 	garden.focus({ preventScroll: true });
 }
 
@@ -872,6 +1016,7 @@ function resizeCanvas() {
 	canvas.height = Math.round(worldSize.height * pixelRatio);
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 	renderCollectibles();
+	renderEnemies(false);
 	updateCollectionCounts();
 	layoutPlayer();
 	if (!cameraPosition) cameraPosition = getCameraTarget();
@@ -1880,12 +2025,14 @@ function resetGarden() {
 	gardenHint.classList.remove("hidden");
 	damageEffects.replaceChildren();
 	renderCollectibles();
+	renderEnemies();
 	updateCollectionCounts();
 	updateHealthDisplay();
 	layoutPlayer();
 	cameraPosition = getCameraTarget();
 	renderCamera();
 	drawBonsai();
+	startEnemyMovement();
 }
 
 playButton.addEventListener("click", () => showGame(true));
@@ -1906,7 +2053,12 @@ window.addEventListener("keydown", handleMovementKeyDown);
 window.addEventListener("keyup", handleMovementKeyUp);
 window.addEventListener("blur", stopPlayerMovement);
 document.addEventListener("visibilitychange", () => {
-	if (document.hidden) stopPlayerMovement();
+	if (document.hidden) {
+		stopPlayerMovement();
+		stopEnemyMovement();
+	} else if (!game.classList.contains("hidden")) {
+		startEnemyMovement();
+	}
 });
 movementButtons.forEach((button) => {
 	button.addEventListener("pointerdown", (event) => {
