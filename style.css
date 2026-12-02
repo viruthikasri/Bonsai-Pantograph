@@ -256,6 +256,8 @@ h2 em { color: #778263; font-weight: 500; }
 .player__body { transform-box: fill-box; transform-origin: center bottom; animation: keeper-idle 2.4s ease-in-out infinite; }
 .player__leg { transform-box: fill-box; transform-origin: center top; }
 .player__shadow { position: absolute; right: 19%; bottom: 1%; left: 19%; height: 7%; border-radius: 50%; background: rgba(32, 55, 45, .2); filter: blur(2px); animation: keeper-shadow 2.4s ease-in-out infinite; }
+.player.is-on-platform .player__shadow { transform: scale(.8); background: rgba(32, 55, 45, .3); }
+.player.near-pond .player__shadow { background: rgba(51, 91, 83, .26); }
 .player.is-walking .player__body { animation: keeper-walk 180ms ease-in-out infinite alternate; }
 .player.is-walking .player__leg--left { animation: keeper-step 180ms ease-in-out infinite alternate; }
 .player.is-walking .player__leg--right { animation: keeper-step 180ms ease-in-out infinite alternate-reverse; }
