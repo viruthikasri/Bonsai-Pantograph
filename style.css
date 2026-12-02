@@ -207,6 +207,12 @@ h2 em { color: #778263; font-weight: 500; }
 .score-card__label { margin-right: auto; color: rgba(247, 241, 220, .82); font-size: 11px; letter-spacing: .3px; }
 .score-card__value { color: #f1d38f; font-family: "Playfair Display", Georgia, serif; font-size: 25px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .score-card__points { color: rgba(247, 241, 220, .72); font-size: 9px; }
+.health-status { display: flex; width: fit-content; align-items: center; gap: 10px; margin-top: 15px; color: #68755e; }
+.health-status__label { font-size: 11px; }
+.health-status__meter { display: flex; gap: 3px; color: #bd665c; font-size: 19px; line-height: 1; }
+.health-heart { display: inline-block; transition: color 180ms ease, transform 180ms ease; }
+.health-heart.is-empty { color: #a7aa99; transform: scale(.88); }
+.health-status__count { color: #778263; font-size: 10px; font-variant-numeric: tabular-nums; }
 .collectible-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 21px; }
 .collectible-count { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid rgba(32, 55, 45, .13); border-radius: 99px; color: #68755e; background: rgba(255, 253, 242, .52); font-size: 10px; }
 .collectible-count > span:first-child { color: #bd8a43; font-size: 13px; }
@@ -252,6 +258,13 @@ h2 em { color: #778263; font-weight: 500; }
 #bonsai-canvas { position: absolute; z-index: 2; top: 0; left: 0; }
 .garden__ground { position: absolute; top: 58%; right: 12%; left: 12%; z-index: 1; height: 1px; background: rgba(54, 74, 47, .32); pointer-events: none; }
 .garden__collectibles { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.garden__damage-effects { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.damage-burst { position: absolute; width: 1px; height: 1px; }
+.damage-burst__spark { position: absolute; top: 0; left: 0; color: #f4c873; font-size: 17px; font-weight: 700; line-height: 1; text-shadow: 0 1px 5px rgba(90, 53, 38, .35); animation: damage-spark 560ms ease-out both; }
+.damage-burst__spark:nth-child(2) { animation-delay: 35ms; }
+.damage-burst__spark:nth-child(3) { animation-delay: 70ms; }
+.damage-burst__spark:nth-child(4) { animation-delay: 105ms; }
+.damage-burst__spark:nth-child(5) { animation-delay: 140ms; }
 .collectible { position: absolute; display: grid; width: 38px; height: 38px; place-items: center; transform: translate(-50%, -50%); }
 .collectible__art { position: relative; display: grid; width: 29px; height: 29px; place-items: center; border: 1px solid rgba(255, 255, 255, .76); border-radius: 50%; box-shadow: 0 3px 9px rgba(37, 57, 37, .22), inset 0 0 0 2px rgba(255, 255, 255, .32); animation: collectible-float 2.2s ease-in-out infinite; }
 .collectible__art::before { color: #fff9df; font-size: 19px; line-height: 1; text-shadow: 0 1px 3px rgba(55, 48, 34, .3); }
@@ -275,6 +288,8 @@ h2 em { color: #778263; font-weight: 500; }
 	will-change: transform;
 }
 .player__sprite { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transition: transform 160ms ease; }
+.player.is-damaged .player__body { animation: damage-shake 120ms linear infinite; filter: drop-shadow(0 0 5px rgba(224, 101, 84, .9)); }
+.player.is-damaged { animation: damage-flicker 180ms steps(2, end) infinite; }
 .player--facing-left .player__sprite { transform: scaleX(-1); }
 .player__body { transform-box: fill-box; transform-origin: center bottom; animation: keeper-idle 2.4s ease-in-out infinite; }
 .player__leg { transform-box: fill-box; transform-origin: center top; }
@@ -428,6 +443,23 @@ h2 em { color: #778263; font-weight: 500; }
 	100% { opacity: 0; transform: translate(-50%, -155%) scale(.25); }
 }
 
+@keyframes damage-shake {
+	0%, 100% { transform: translateX(0) rotate(0); }
+	25% { transform: translateX(-3px) rotate(-3deg); }
+	75% { transform: translateX(3px) rotate(3deg); }
+}
+
+@keyframes damage-flicker {
+	0%, 100% { opacity: 1; }
+	50% { opacity: .35; }
+}
+
+@keyframes damage-spark {
+	0% { opacity: 0; transform: rotate(var(--spark-angle)) translateY(0) scale(.5); }
+	18% { opacity: 1; }
+	100% { opacity: 0; transform: rotate(var(--spark-angle)) translateY(-42px) scale(1.1); }
+}
+
 @media (max-width: 700px) {
 	.welcome { align-items: center; padding: 44px 30px 94px; background-position: 58% center; }
 	.welcome::after { inset: 10px; }
@@ -450,6 +482,7 @@ h2 em { color: #778263; font-weight: 500; }
 	h2 { font-size: 45px; }
 	.game__instructions { margin: 13px 0 16px; }
 	.score-card { margin-top: 14px; }
+	.health-status { gap: 8px; margin-top: 12px; }
 	.collectible-counts { gap: 6px; margin-top: 12px; }
 	.collectible-count { min-height: 32px; padding: 5px 8px; }
 	.garden { max-width: none; }

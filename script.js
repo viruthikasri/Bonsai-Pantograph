@@ -9,6 +9,9 @@ const canvas = document.querySelector("#bonsai-canvas");
 const context = canvas.getContext("2d");
 const growthCount = document.querySelector("#growth-count");
 const scoreCount = document.querySelector("#score-count");
+const healthMeter = document.querySelector("#health-meter");
+const healthCount = document.querySelector("#health-count");
+const healthAnnouncement = document.querySelector("#health-announcement");
 const coinCount = document.querySelector("#coin-count");
 const foundLeafCount = document.querySelector("#found-leaf-count");
 const seedCount = document.querySelector("#seed-count");
@@ -24,6 +27,7 @@ const paletteSelect = document.querySelector("#palette-select");
 const player = document.querySelector("#player");
 const movementButtons = document.querySelectorAll("[data-move]");
 const collectibleWorld = document.querySelector("#garden-collectibles");
+const damageEffects = document.querySelector("#garden-damage-effects");
 
 const leafPalettes = {
 	garden: ["#738b59", "#84966a", "#9ba577", "#bd9b68"],
@@ -60,6 +64,8 @@ const movementVectors = {
 	right: [1, 0]
 };
 const movementSpeed = 190;
+const maximumHealth = 3;
+const damageInvulnerability = 1000;
 const collectiblePoints = { coin: 10, leaf: 5, seed: 25 };
 const collectibleLayouts = [
 	{ id: "coin-1", type: "coin", x: .18, y: .16 },
@@ -79,6 +85,9 @@ const collectibleLayouts = [
 let collectibles = [];
 let collectionCounts = { coin: 0, leaf: 0, seed: 0 };
 let playerScore = 0;
+let playerHealth = maximumHealth;
+let invulnerableUntil = 0;
+let damageTimer;
 const pondLayouts = [
 	{ x: .75, y: .35, radiusX: .13, radiusY: .115 },
 	{ x: .32, y: .76, radiusX: .085, radiusY: .075 }
@@ -203,6 +212,58 @@ function updateCollectionCounts() {
 	seedCount.textContent = String(collectionCounts.seed);
 }
 
+function updateHealthDisplay() {
+	const hearts = healthMeter.querySelectorAll(".health-heart");
+	hearts.forEach((heart, index) => {
+		const isFilled = index < playerHealth;
+		heart.classList.toggle("is-empty", !isFilled);
+		heart.textContent = isFilled ? "♥" : "♡";
+	});
+	healthMeter.setAttribute("aria-label", `Moss has ${playerHealth} of ${maximumHealth} hearts`);
+	healthCount.textContent = `${playerHealth} / ${maximumHealth}`;
+}
+
+function showDamageEffect() {
+	player.classList.add("is-damaged");
+	window.clearTimeout(damageTimer);
+	damageTimer = window.setTimeout(() => player.classList.remove("is-damaged"), damageInvulnerability);
+
+	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
+	const burst = document.createElement("span");
+	burst.className = "damage-burst";
+	burst.style.left = `${playerPosition.x + dimensions.width / 2}px`;
+	burst.style.top = `${worldSize.height - playerPosition.y - dimensions.height * .58}px`;
+	for (let index = 0; index < 5; index += 1) {
+		const spark = document.createElement("span");
+		spark.className = "damage-burst__spark";
+		spark.textContent = index % 2 ? "+" : "✦";
+		spark.style.setProperty("--spark-angle", `${index * 72 - 90}deg`);
+		burst.append(spark);
+	}
+	damageEffects.append(burst);
+	window.setTimeout(() => burst.remove(), 650);
+}
+
+function takeDamage() {
+	if (playerHealth <= 0 || performance.now() < invulnerableUntil) return;
+	playerHealth = Math.max(0, playerHealth - 1);
+	invulnerableUntil = performance.now() + damageInvulnerability;
+	updateHealthDisplay();
+	showDamageEffect();
+	const message = playerHealth
+		? `Ouch! The brambles hurt Moss. ${playerHealth} hearts left.`
+		: "Moss is out of hearts. Start over to restore health.";
+	gardenMessage.textContent = message;
+	healthAnnouncement.textContent = message;
+	currentTerrain = "";
+
+	if (!playerHealth) {
+		stopPlayerMovement();
+		heldKeys.clear();
+		heldPadDirections.clear();
+	}
+}
+
 function renderCollectibles() {
 	const collectedIds = new Set(collectibles.filter((item) => item.collected).map((item) => item.id));
 	collectibles = collectibleLayouts.map((layout) => ({
@@ -229,6 +290,8 @@ function renderCollectibles() {
 		collectibleWorld.append(element);
 	});
 }
+
+updateHealthDisplay();
 
 function pointInEllipse(x, y, ellipse, radiusX = ellipse.radiusX, radiusY = ellipse.radiusY) {
 	const cosine = Math.cos(ellipse.angle || 0);
@@ -413,6 +476,7 @@ function collectNearbyItems(features) {
 }
 
 function movePlayerBy(deltaX, deltaY) {
+	if (playerHealth <= 0) return;
 	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
 	const features = terrainFeatures();
 	const stepCount = Math.max(1, Math.ceil(Math.hypot(deltaX, deltaY) / 2));
@@ -420,6 +484,7 @@ function movePlayerBy(deltaX, deltaY) {
 	const stepY = deltaY / stepCount;
 	let blockedReason = "";
 	let blockedObstacle = null;
+	let damagingObstacle = null;
 
 	for (let step = 0; step < stepCount; step += 1) {
 		const diagonal = checkPlayerPosition(playerPosition.x + stepX, playerPosition.y + stepY, dimensions, features);
@@ -433,6 +498,7 @@ function movePlayerBy(deltaX, deltaY) {
 			blockedReason = diagonal.reason;
 			blockedObstacle = diagonal.obstacle || null;
 		}
+		if (diagonal.obstacle?.type === "thorn") damagingObstacle = diagonal.obstacle;
 
 		const horizontal = checkPlayerPosition(playerPosition.x + stepX, playerPosition.y, dimensions, features);
 		if (!horizontal.blocked) playerPosition.x += stepX;
@@ -440,6 +506,7 @@ function movePlayerBy(deltaX, deltaY) {
 			blockedReason = horizontal.reason;
 			blockedObstacle = horizontal.obstacle || null;
 		}
+		if (horizontal.obstacle?.type === "thorn") damagingObstacle = horizontal.obstacle;
 
 		const vertical = checkPlayerPosition(playerPosition.x, playerPosition.y + stepY, dimensions, features);
 		if (!vertical.blocked) playerPosition.y += stepY;
@@ -447,10 +514,12 @@ function movePlayerBy(deltaX, deltaY) {
 			blockedReason = vertical.reason;
 			blockedObstacle = vertical.obstacle || null;
 		}
+		if (vertical.obstacle?.type === "thorn") damagingObstacle = vertical.obstacle;
 		collectNearbyItems(features);
 	}
 	layoutPlayer();
 	updateTerrainFeedback(blockedReason, blockedObstacle, features);
+	if (damagingObstacle) takeDamage();
 }
 
 function updateTerrainFeedback(blockedReason = "", nearbyObstacle = null, features = terrainFeatures()) {
@@ -486,6 +555,7 @@ function obstacleMessage(obstacle) {
 }
 
 function movePlayerStep(direction, distance = 20) {
+	if (playerHealth <= 0) return;
 	layoutPlayer();
 	const [horizontal, vertical] = movementVectors[direction];
 	const magnitude = Math.hypot(horizontal, vertical);
@@ -561,7 +631,7 @@ function stopPlayerMovement() {
 
 function handleMovementKeyDown(event) {
 	const direction = movementKeys[event.code];
-	if (!direction || game.classList.contains("hidden") || document.querySelector("dialog[open]")) return;
+	if (!direction || playerHealth <= 0 || game.classList.contains("hidden") || document.querySelector("dialog[open]")) return;
 	if (event.target.closest("input, select, textarea, [contenteditable='true']")) return;
 
 	event.preventDefault();
@@ -1169,7 +1239,9 @@ function growTree(event) {
 		size: 7 + Math.random() * 6
 	});
 	growthCount.textContent = `${leaves.length} ${leaves.length === 1 ? "leaf" : "leaves"} grown`;
-	gardenMessage.textContent = leaves.length >= 12 ? "Look at your little canopy." : "Every little leaf counts.";
+	gardenMessage.textContent = playerHealth <= 0
+		? "Moss is out of hearts. Start over to restore health."
+		: leaves.length >= 12 ? "Look at your little canopy." : "Every little leaf counts.";
 	currentTerrain = "";
 	gardenHint.classList.add("hidden");
 	drawBonsai();
@@ -1179,13 +1251,25 @@ function resetGarden() {
 	leaves = [];
 	collectionCounts = { coin: 0, leaf: 0, seed: 0 };
 	playerScore = 0;
+	playerHealth = maximumHealth;
+	invulnerableUntil = 0;
+	window.clearTimeout(damageTimer);
+	player.classList.remove("is-damaged");
 	collectibles = [];
+	playerPosition = undefined;
 	growthCount.textContent = "0 leaves grown";
 	collectionAnnouncement.textContent = "";
+	healthAnnouncement.textContent = "";
 	gardenMessage.textContent = "Every little leaf counts.";
+	currentTerrain = "";
 	gardenHint.classList.remove("hidden");
+	damageEffects.replaceChildren();
 	renderCollectibles();
 	updateCollectionCounts();
+	updateHealthDisplay();
+	layoutPlayer();
+	cameraPosition = getCameraTarget();
+	renderCamera();
 	drawBonsai();
 }
 
@@ -1204,6 +1288,7 @@ document.addEventListener("visibilitychange", () => {
 });
 movementButtons.forEach((button) => {
 	button.addEventListener("pointerdown", (event) => {
+		if (playerHealth <= 0) return;
 		event.stopPropagation();
 		event.preventDefault();
 		heldPadDirections.add(button.dataset.move);

@@ -85,7 +85,8 @@
 				<li><span class="controls-list__icon" aria-hidden="true">✳</span><span><strong>Grow your bonsai</strong><small>Click or tap anywhere in the garden to add a leaf.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">↑</span><span><strong>Explore the garden</strong><small>Use WASD, the arrow keys, or the direction pad. Follow stepping stones across the ponds.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">✦</span><span><strong>Gather garden treasures</strong><small>Walk over golden coins, fallen leaves, and glowing seeds to collect them.</small></span></li>
-				<li><span class="controls-list__icon" aria-hidden="true">↺</span><span><strong>Start fresh</strong><small>Choose “Start over” to reset your added leaves and collected treasures.</small></span></li>
+				<li><span class="controls-list__icon" aria-hidden="true">♡</span><span><strong>Watch out for brambles</strong><small>Thorns can hurt Moss. Keep an eye on the heart meter and avoid thorny patches.</small></span></li>
+				<li><span class="controls-list__icon" aria-hidden="true">↺</span><span><strong>Start fresh</strong><small>Choose “Start over” to restore Moss's health and reset your leaves and treasures.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">←</span><span><strong>Return to the menu</strong><small>Use the back arrow at the top of your garden.</small></span></li>
 			</ul>
 		</dialog>
@@ -107,6 +108,15 @@
 						<strong class="score-card__value" id="score-count" aria-live="polite" aria-atomic="true">0</strong>
 						<span class="score-card__points">points</span>
 					</div>
+					<div class="health-status">
+						<span class="health-status__label">Moss's health</span>
+						<div class="health-status__meter" id="health-meter" role="img" aria-label="Moss has 3 of 3 hearts">
+							<span class="health-heart" aria-hidden="true">♥</span>
+							<span class="health-heart" aria-hidden="true">♥</span>
+							<span class="health-heart" aria-hidden="true">♥</span>
+						</div>
+						<span class="health-status__count" id="health-count">3 / 3</span>
+					</div>
 					<div class="collectible-counts" aria-label="Garden treasures collected">
 						<div class="collectible-count collectible-count--coin"><span aria-hidden="true">●</span><span>Coins</span><strong id="coin-count">0</strong></div>
 						<div class="collectible-count collectible-count--leaf"><span aria-hidden="true">❧</span><span>Leaves</span><strong id="found-leaf-count">0</strong></div>
@@ -117,6 +127,7 @@
 					<div class="garden__world" id="garden-world">
 						<canvas id="bonsai-canvas" aria-hidden="true"></canvas>
 						<div class="garden__collectibles" id="garden-collectibles" aria-hidden="true"></div>
+						<div class="garden__damage-effects" id="garden-damage-effects" aria-hidden="true"></div>
 						<div class="player" id="player" aria-label="Moss, your little garden keeper">
 							<span class="player__shadow" aria-hidden="true"></span>
 							<svg class="player__sprite" viewBox="0 0 100 150" role="img" aria-labelledby="keeper-title">
@@ -156,6 +167,7 @@
 			</div>
 			<footer class="game__footer"><span>GROW AT YOUR OWN PACE</span><span id="garden-message">Every little leaf counts.</span></footer>
 			<p class="visually-hidden" id="collection-announcement" aria-live="polite" aria-atomic="true"></p>
+			<p class="visually-hidden" id="health-announcement" aria-live="assertive" aria-atomic="true"></p>
 		</section>
 	</main>
 </body>
