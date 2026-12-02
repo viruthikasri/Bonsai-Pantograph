@@ -8,6 +8,10 @@ const world = document.querySelector("#garden-world");
 const canvas = document.querySelector("#bonsai-canvas");
 const context = canvas.getContext("2d");
 const growthCount = document.querySelector("#growth-count");
+const coinCount = document.querySelector("#coin-count");
+const foundLeafCount = document.querySelector("#found-leaf-count");
+const seedCount = document.querySelector("#seed-count");
+const collectionAnnouncement = document.querySelector("#collection-announcement");
 const gardenMessage = document.querySelector("#garden-message");
 const gardenHint = document.querySelector("#garden-hint");
 const settingsButton = document.querySelector("#settings-button");
@@ -18,6 +22,7 @@ const motionToggle = document.querySelector("#motion-toggle");
 const paletteSelect = document.querySelector("#palette-select");
 const player = document.querySelector("#player");
 const movementButtons = document.querySelectorAll("[data-move]");
+const collectibleWorld = document.querySelector("#garden-collectibles");
 
 const leafPalettes = {
 	garden: ["#738b59", "#84966a", "#9ba577", "#bd9b68"],
@@ -54,6 +59,23 @@ const movementVectors = {
 	right: [1, 0]
 };
 const movementSpeed = 190;
+const collectibleLayouts = [
+	{ id: "coin-1", type: "coin", x: .18, y: .16 },
+	{ id: "leaf-1", type: "leaf", x: .31, y: .18 },
+	{ id: "seed-1", type: "seed", x: .52, y: .27 },
+	{ id: "coin-2", type: "coin", x: .34, y: .45 },
+	{ id: "leaf-2", type: "leaf", x: .18, y: .43 },
+	{ id: "seed-2", type: "seed", x: .06, y: .54 },
+	{ id: "coin-3", type: "coin", x: .59, y: .17 },
+	{ id: "leaf-3", type: "leaf", x: .62, y: .67 },
+	{ id: "coin-4", type: "coin", x: .88, y: .2 },
+	{ id: "seed-3", type: "seed", x: .65, y: .94 },
+	{ id: "leaf-4", type: "leaf", x: .4, y: .94 },
+	{ id: "coin-5", type: "coin", x: .87, y: .76 },
+	{ id: "leaf-5", type: "leaf", x: .91, y: .88 }
+];
+let collectibles = [];
+let collectionCounts = { coin: 0, leaf: 0, seed: 0 };
 const pondLayouts = [
 	{ x: .75, y: .35, radiusX: .13, radiusY: .115 },
 	{ x: .32, y: .76, radiusX: .085, radiusY: .075 }
@@ -169,6 +191,39 @@ function terrainFeatures() {
 		thickness: obstacle.thickness ? shortSide * obstacle.thickness : 0
 	}));
 	return { ponds, platforms, obstacles };
+}
+
+function updateCollectionCounts() {
+	coinCount.textContent = String(collectionCounts.coin);
+	foundLeafCount.textContent = String(collectionCounts.leaf);
+	seedCount.textContent = String(collectionCounts.seed);
+}
+
+function renderCollectibles() {
+	const collectedIds = new Set(collectibles.filter((item) => item.collected).map((item) => item.id));
+	collectibles = collectibleLayouts.map((layout) => ({
+		...layout,
+		x: worldSize.width * layout.x,
+		y: worldSize.height * layout.y,
+		radius: layout.type === "seed" ? 16 : 14,
+		collected: collectedIds.has(layout.id),
+		element: null
+	}));
+	collectibleWorld.replaceChildren();
+
+	collectibles.forEach((item, index) => {
+		if (item.collected) return;
+		const element = document.createElement("span");
+		element.className = `collectible collectible--${item.type}`;
+		element.style.left = `${item.x}px`;
+		element.style.top = `${item.y}px`;
+		element.style.animationDelay = `${(index % 5) * -0.28}s`;
+		const art = document.createElement("span");
+		art.className = "collectible__art";
+		element.append(art);
+		item.element = element;
+		collectibleWorld.append(element);
+	});
 }
 
 function pointInEllipse(x, y, ellipse, radiusX = ellipse.radiusX, radiusY = ellipse.radiusY) {
@@ -334,6 +389,23 @@ function checkPlayerPosition(x, bottomOffset, dimensions, features) {
 	return { blocked: false, reason: "" };
 }
 
+function collectNearbyItems(features) {
+	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
+	const footprint = getPlayerFootprint(playerPosition.x, playerPosition.y, dimensions);
+	collectibles.forEach((item) => {
+		if (item.collected || !rectangleIntersectsEllipse(footprint, item, item.radius, item.radius)) return;
+		item.collected = true;
+		collectionCounts[item.type] += 1;
+		updateCollectionCounts();
+		currentTerrain = "";
+		const label = item.type === "coin" ? "golden coin" : item.type === "leaf" ? "garden leaf" : "glowing seed";
+		collectionAnnouncement.textContent = `Collected a ${label}.`;
+		gardenMessage.textContent = `You found a ${label}!`;
+		item.element?.classList.add("is-collecting");
+		window.setTimeout(() => item.element?.remove(), 480);
+	});
+}
+
 function movePlayerBy(deltaX, deltaY) {
 	const dimensions = { width: player.offsetWidth, height: player.offsetHeight };
 	const features = terrainFeatures();
@@ -348,6 +420,7 @@ function movePlayerBy(deltaX, deltaY) {
 		if (!diagonal.blocked) {
 			playerPosition.x += stepX;
 			playerPosition.y += stepY;
+			collectNearbyItems(features);
 			continue;
 		}
 		if (!blockedReason) {
@@ -368,6 +441,7 @@ function movePlayerBy(deltaX, deltaY) {
 			blockedReason = vertical.reason;
 			blockedObstacle = vertical.obstacle || null;
 		}
+		collectNearbyItems(features);
 	}
 	layoutPlayer();
 	updateTerrainFeedback(blockedReason, blockedObstacle, features);
@@ -509,6 +583,8 @@ function resizeCanvas() {
 	canvas.width = Math.round(worldSize.width * pixelRatio);
 	canvas.height = Math.round(worldSize.height * pixelRatio);
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+	renderCollectibles();
+	updateCollectionCounts();
 	layoutPlayer();
 	if (!cameraPosition) cameraPosition = getCameraTarget();
 	else {
@@ -1095,9 +1171,14 @@ function growTree(event) {
 
 function resetGarden() {
 	leaves = [];
+	collectionCounts = { coin: 0, leaf: 0, seed: 0 };
+	collectibles = [];
 	growthCount.textContent = "0 leaves grown";
+	collectionAnnouncement.textContent = "";
 	gardenMessage.textContent = "Every little leaf counts.";
 	gardenHint.classList.remove("hidden");
+	renderCollectibles();
+	updateCollectionCounts();
 	drawBonsai();
 }
 
