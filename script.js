@@ -1,6 +1,8 @@
 const welcome = document.querySelector("#welcome");
 const game = document.querySelector("#game");
 const playButton = document.querySelector("#play-button");
+const continueButton = document.querySelector("#continue-button");
+const continueLabel = document.querySelector("#continue-label");
 const homeButton = document.querySelector("#home-button");
 const resetButton = document.querySelector("#reset-button");
 const levelCompletePanel = document.querySelector("#level-complete");
@@ -40,6 +42,9 @@ const collectibleWorld = document.querySelector("#garden-collectibles");
 const damageEffects = document.querySelector("#garden-damage-effects");
 const enemyWorld = document.querySelector("#garden-enemies");
 const puzzleWorld = document.querySelector("#garden-puzzles");
+const checkpointWorld = document.querySelector("#garden-checkpoints");
+const checkpointAnnouncement = document.querySelector("#checkpoint-announcement");
+const quietNote = document.querySelector(".quiet-note");
 
 const leafPalettes = {
 	garden: ["#738b59", "#84966a", "#9ba577", "#bd9b68"],
@@ -164,6 +169,11 @@ const puzzleLayouts = {
 		]
 	}
 };
+const checkpointLayouts = {
+	1: { id: "grove-waystone", label: "Grove waystone", x: .52, y: .61 },
+	2: { id: "fernwood-lantern", label: "Fernwood lantern", x: .53, y: .47 },
+	3: { id: "sunstone-marker", label: "Sunstone marker", x: .53, y: .55 }
+};
 const levelConfigs = {
 	1: {
 		name: "The Gentle Grove",
@@ -208,6 +218,11 @@ let puzzlePlates = [];
 let puzzleSwitches = [];
 let puzzleDoorOpen = false;
 let puzzleDoorElement;
+let checkpointElement;
+let activeCheckpointId = "";
+let savedProgress = null;
+let checkpointStorageIssue = "";
+const checkpointStorageKey = "bonsai-pantograph-checkpoint-v1";
 let damageTimer;
 let levelComplete = false;
 let currentLevel = 1;
@@ -226,11 +241,18 @@ const levelThreePondLayouts = [
 ];
 let currentTerrain = "";
 
-function showGame(isPlaying) {
+function showGame(isPlaying, progress = null) {
 	welcome.classList.toggle("hidden", isPlaying);
 	game.classList.toggle("hidden", !isPlaying);
 	game.setAttribute("aria-hidden", String(!isPlaying));
 	if (isPlaying) {
+		if (progress) {
+			currentLevel = progress.level;
+			updateLevelPresentation();
+			renderEnemies();
+			renderPuzzle();
+			renderCheckpoint();
+		}
 		document.querySelector("#game-instructions").textContent = levelConfigs[currentLevel].instructions;
 		gardenHint.textContent = currentLevel === 3
 			? "Push blocks to plates · pull levers · mind the thorns"
@@ -243,6 +265,8 @@ function showGame(isPlaying) {
 			renderPuzzle();
 			gardenMessage.textContent = getPuzzleHint();
 		}
+		if (!checkpointElement) renderCheckpoint();
+		if (progress) restoreSavedProgress(progress);
 		layoutPlayer();
 		if (!cameraPosition) cameraPosition = getCameraTarget();
 		renderCamera();
@@ -560,6 +584,194 @@ function renderPuzzle(reset = true) {
 	updatePuzzleState(false);
 }
 
+function renderCheckpoint() {
+	const checkpoint = checkpointLayouts[currentLevel];
+	checkpointElement = document.createElement("span");
+	checkpointElement.className = "garden-checkpoint";
+	checkpointElement.setAttribute("role", "img");
+	checkpointElement.setAttribute("aria-label", `${checkpoint.label}, not yet reached`);
+	checkpointWorld.replaceChildren(checkpointElement);
+	updateCheckpointElement();
+}
+
+function updateCheckpointElement() {
+	if (!checkpointElement) return;
+	const checkpoint = checkpointLayouts[currentLevel];
+	checkpointElement.style.left = `${worldSize.width * checkpoint.x}px`;
+	checkpointElement.style.top = `${worldSize.height * checkpoint.y}px`;
+	const active = activeCheckpointId === checkpoint.id;
+	checkpointElement.classList.toggle("is-active", active);
+	checkpointElement.setAttribute("aria-label", `${checkpoint.label}${active ? ", saved" : ", not yet reached"}`);
+}
+
+function checkCheckpointReached() {
+	const checkpoint = checkpointLayouts[currentLevel];
+	if (activeCheckpointId === checkpoint.id) return;
+	const playerX = playerPosition.x + player.offsetWidth / 2;
+	const playerY = worldSize.height - playerPosition.y - player.offsetHeight * .42;
+	const checkpointX = worldSize.width * checkpoint.x;
+	const checkpointY = worldSize.height * checkpoint.y;
+	if (Math.hypot(playerX - checkpointX, playerY - checkpointY) > Math.min(worldSize.width, worldSize.height) * .065) return;
+
+	activeCheckpointId = checkpoint.id;
+	updateCheckpointElement();
+	checkpointAnnouncement.textContent = `${checkpoint.label} reached. Your progress is saved on this device.`;
+	gardenMessage.textContent = `${checkpoint.label} reached — progress saved.`;
+	saveCheckpoint(checkpoint.id);
+}
+
+function isValidSavedProgress(progress) {
+	return progress && progress.version === 1
+		&& Number.isInteger(progress.level) && progress.level >= 1 && progress.level <= 3
+		&& progress.position
+		&& Number.isFinite(progress.position.x) && progress.position.x >= 0 && progress.position.x <= 1
+		&& Number.isFinite(progress.position.y) && progress.position.y >= 0 && progress.position.y <= 1
+		&& (progress.checkpointId === "level-entry" || progress.checkpointId === checkpointLayouts[progress.level].id)
+		&& Number.isInteger(progress.health) && progress.health >= 1 && progress.health <= maximumHealth
+		&& Number.isInteger(progress.score) && progress.score >= 0
+		&& ["coin", "leaf", "seed"].every((type) =>
+			Number.isInteger(progress.collectionCounts?.[type]) && progress.collectionCounts[type] >= 0
+		)
+		&& Array.isArray(progress.collectedIds) && progress.collectedIds.every((id) => typeof id === "string")
+		&& Array.isArray(progress.leaves) && progress.leaves.every((leaf) =>
+			leaf && Number.isFinite(leaf.x) && leaf.x >= 0 && leaf.x <= 1
+			&& Number.isFinite(leaf.y) && leaf.y >= 0 && leaf.y <= 1
+			&& typeof leaf.color === "string" && Number.isFinite(leaf.size)
+		)
+		&& Array.isArray(progress.crates) && progress.crates.every((crate) =>
+			crate && Number.isFinite(crate.x) && crate.x >= 0 && crate.x <= 1
+			&& Number.isFinite(crate.y) && crate.y >= 0 && crate.y <= 1
+		)
+		&& Array.isArray(progress.switches) && progress.switches.every((active) => typeof active === "boolean");
+}
+
+function showCheckpointStorageIssue(action, error) {
+	checkpointStorageIssue = `Checkpoint ${action} failed. Progress will not persist after closing this page.`;
+	quietNote.textContent = "Checkpoint storage is unavailable in this browser.";
+	console.error(checkpointStorageIssue, error);
+}
+
+function readSavedProgress() {
+	try {
+		const serialized = window.localStorage.getItem(checkpointStorageKey);
+		if (!serialized) return null;
+		const progress = JSON.parse(serialized);
+		if (!isValidSavedProgress(progress)) throw new Error("Saved checkpoint data is invalid.");
+		return progress;
+	} catch (error) {
+		showCheckpointStorageIssue("could not be read", error);
+		return null;
+	}
+}
+
+function updateContinueButton() {
+	continueButton.classList.toggle("hidden", !savedProgress);
+	if (!savedProgress) return;
+	continueLabel.textContent = `Continue · Level ${savedProgress.level}`;
+}
+
+function saveCheckpoint(checkpointId) {
+	if (!playerPosition || !worldSize.width || !worldSize.height) return;
+	const progress = {
+		version: 1,
+		level: currentLevel,
+		checkpointId,
+		position: {
+			x: playerPosition.x / worldSize.width,
+			y: playerPosition.y / worldSize.height
+		},
+		health: playerHealth,
+		score: playerScore,
+		collectionCounts: { ...collectionCounts },
+		collectedIds: collectibles.filter((item) => item.collected).map((item) => item.id),
+		leaves: leaves.map((leaf) => ({
+			x: leaf.x / worldSize.width,
+			y: leaf.y / worldSize.height,
+			color: leaf.color,
+			size: leaf.size
+		})),
+		crates: puzzleCrates.map((crate) => ({ x: crate.xRatio, y: crate.yRatio })),
+		switches: puzzleSwitches.map((puzzleSwitch) => puzzleSwitch.active)
+	};
+	savedProgress = progress;
+	updateContinueButton();
+	try {
+		window.localStorage.setItem(checkpointStorageKey, JSON.stringify(progress));
+		checkpointStorageIssue = "";
+		quietNote.textContent = "A quiet moment, made by you";
+	} catch (error) {
+		showCheckpointStorageIssue("could not be saved", error);
+		gardenMessage.textContent = checkpointStorageIssue;
+	}
+}
+
+function clearSavedProgress() {
+	savedProgress = null;
+	activeCheckpointId = "";
+	checkpointStorageIssue = "";
+	updateContinueButton();
+	quietNote.textContent = "A quiet moment, made by you";
+	try {
+		window.localStorage.removeItem(checkpointStorageKey);
+	} catch (error) {
+		showCheckpointStorageIssue("could not be cleared", error);
+	}
+}
+
+function restoreSavedProgress(progress) {
+	currentLevel = progress.level;
+	updateLevelPresentation();
+	playerHealth = Math.max(1, Math.min(maximumHealth, Number(progress.health) || maximumHealth));
+	playerScore = Math.max(0, Number(progress.score) || 0);
+	collectionCounts = {
+		coin: Math.max(0, Number(progress.collectionCounts?.coin) || 0),
+		leaf: Math.max(0, Number(progress.collectionCounts?.leaf) || 0),
+		seed: Math.max(0, Number(progress.collectionCounts?.seed) || 0)
+	};
+	leaves = Array.isArray(progress.leaves)
+		? progress.leaves.filter((leaf) => Number.isFinite(leaf.x) && Number.isFinite(leaf.y))
+			.map((leaf) => ({
+				x: leaf.x * worldSize.width,
+				y: leaf.y * worldSize.height,
+				color: leafPalettes[currentPalette].includes(leaf.color) ? leaf.color : leafPalettes[currentPalette][0],
+				size: Math.max(4, Math.min(20, Number(leaf.size) || 8))
+			}))
+		: [];
+	collectibles = (Array.isArray(progress.collectedIds) ? progress.collectedIds : [])
+		.map((id) => ({ id, collected: true }));
+	renderCollectibles();
+	const savedCrates = Array.isArray(progress.crates) ? progress.crates : [];
+	puzzleCrates.forEach((crate, index) => {
+		const savedCrate = savedCrates[index];
+		if (!savedCrate || !Number.isFinite(savedCrate.x) || !Number.isFinite(savedCrate.y)) return;
+		crate.xRatio = Math.max(.02, Math.min(.98, savedCrate.x));
+		crate.yRatio = Math.max(.02, Math.min(.98, savedCrate.y));
+	});
+	const savedSwitches = Array.isArray(progress.switches) ? progress.switches : [];
+	puzzleSwitches.forEach((puzzleSwitch, index) => {
+		puzzleSwitch.active = savedSwitches[index] === true;
+	});
+	activeCheckpointId = progress.checkpointId;
+	playerPosition = {
+		x: progress.position.x * worldSize.width,
+		y: progress.position.y * worldSize.height
+	};
+	updatePuzzleElements();
+	updatePuzzleState(false);
+	updateCheckpointElement();
+	layoutPlayer();
+	updateCollectionCounts();
+	updateHealthDisplay();
+	growthCount.textContent = `${leaves.length} ${leaves.length === 1 ? "leaf" : "leaves"} grown`;
+	cameraPosition = getCameraTarget();
+	renderCamera();
+	drawBonsai();
+	const checkpointLabel = checkpointLayouts[currentLevel].id === activeCheckpointId
+		? checkpointLayouts[currentLevel].label
+		: "the level entrance";
+	gardenMessage.textContent = `Welcome back — resumed at ${checkpointLabel}.`;
+}
+
 function getPuzzleHint() {
 	const crateCount = puzzleCrates.length;
 	const switchCount = puzzleSwitches.length;
@@ -795,7 +1007,7 @@ function updateEnemyMovement(timestamp) {
 }
 
 function startEnemyMovement() {
-	if (!enemyFrame && !document.hidden && !levelComplete && playerHealth > 0) {
+	if (!enemyFrame && !document.hidden && !game.classList.contains("hidden") && !levelComplete && playerHealth > 0) {
 		lastEnemyFrame = null;
 		enemyFrame = window.requestAnimationFrame(updateEnemyMovement);
 	}
@@ -1058,6 +1270,7 @@ function movePlayerBy(deltaX, deltaY) {
 		collectNearbyItems(features);
 	}
 	layoutPlayer();
+	checkCheckpointReached();
 	if (hasReachedFinish()) {
 		completeLevel();
 		return;
@@ -1148,12 +1361,15 @@ function enterLevel(level) {
 	renderCollectibles();
 	renderEnemies();
 	renderPuzzle();
+	activeCheckpointId = "";
+	renderCheckpoint();
 	layoutPlayer();
 	cameraPosition = getCameraTarget();
 	renderCamera();
 	drawBonsai();
 	gardenMessage.textContent = getPuzzleHint();
 	startEnemyMovement();
+	saveCheckpoint("level-entry");
 	garden.focus({ preventScroll: true });
 }
 
@@ -1320,6 +1536,7 @@ function resizeCanvas() {
 	renderCollectibles();
 	renderEnemies(false);
 	if (puzzleDoorElement) renderPuzzle(false);
+	if (checkpointElement) updateCheckpointElement();
 	updateCollectionCounts();
 	layoutPlayer();
 	if (!cameraPosition) cameraPosition = getCameraTarget();
@@ -2305,6 +2522,7 @@ function growTree(event) {
 }
 
 function resetGarden() {
+	clearSavedProgress();
 	currentLevel = 1;
 	levelComplete = false;
 	levelCompletePanel.classList.add("hidden");
@@ -2323,6 +2541,7 @@ function resetGarden() {
 	growthCount.textContent = "0 leaves grown";
 	collectionAnnouncement.textContent = "";
 	healthAnnouncement.textContent = "";
+	checkpointAnnouncement.textContent = "";
 	gardenMessage.textContent = "Follow the path to the garden gate.";
 	currentTerrain = "";
 	gardenHint.classList.remove("hidden");
@@ -2330,17 +2549,30 @@ function resetGarden() {
 	renderCollectibles();
 	renderEnemies();
 	renderPuzzle();
+	activeCheckpointId = "";
+	renderCheckpoint();
 	updateCollectionCounts();
 	updateHealthDisplay();
 	layoutPlayer();
-	cameraPosition = getCameraTarget();
+	cameraPosition = playerPosition ? getCameraTarget() : null;
 	renderCamera();
 	drawBonsai();
 	gardenMessage.textContent = getPuzzleHint();
 	startEnemyMovement();
 }
 
-playButton.addEventListener("click", () => showGame(true));
+savedProgress = readSavedProgress();
+updateContinueButton();
+
+playButton.addEventListener("click", () => {
+	resetGarden();
+	showGame(true);
+	saveCheckpoint("level-entry");
+	gardenMessage.textContent = "Your garden is ready — a starting checkpoint has been saved.";
+});
+continueButton.addEventListener("click", () => {
+	if (savedProgress) showGame(true, savedProgress);
+});
 homeButton.addEventListener("click", () => showGame(false));
 resetButton.addEventListener("click", resetGarden);
 continueLevelButton.addEventListener("click", () => {

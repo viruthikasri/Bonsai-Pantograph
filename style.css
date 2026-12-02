@@ -112,6 +112,7 @@ h1 span { color: #e5cda1; font-style: italic; }
 .menu-button:focus-visible, .icon-button:focus-visible, .text-button:focus-visible, .menu-panel button:focus-visible, .menu-panel select:focus-visible, .switch input:focus-visible + .switch__track { outline: 3px solid #e8ad7b; outline-offset: 4px; }
 .menu-button--play { grid-column: 1 / -1; min-height: 60px; padding: 0 20px; border-color: #f3efdf; color: var(--forest-deep); background: #f3efdf; }
 .menu-button--play:hover { border-color: #e5cda1; color: var(--forest-deep); background: #e5cda1; }
+.menu-button--continue { grid-column: 1 / -1; border-color: rgba(229, 205, 161, .72); background: rgba(18, 45, 34, .58); }
 .menu-button__icon { display: grid; width: 22px; height: 22px; flex: 0 0 22px; place-items: center; color: #e8ad7b; font-size: 19px; }
 .menu-button--play .menu-button__icon { color: #82916a; }
 .menu-button__arrow { margin-left: auto; font-size: 18px; transition: transform 220ms ease; }
@@ -278,6 +279,13 @@ h2 em { color: #778263; font-weight: 500; }
 .garden__collectibles { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
 .garden__enemies { position: absolute; inset: 0; z-index: 3; overflow: visible; pointer-events: none; }
 .garden__puzzles { position: absolute; inset: 0; z-index: 3; overflow: visible; pointer-events: none; }
+.garden__checkpoints { position: absolute; inset: 0; z-index: 3; overflow: visible; pointer-events: none; }
+.garden-checkpoint { position: absolute; display: grid; width: 42px; height: 42px; place-items: center; border: 2px solid rgba(241, 238, 207, .92); border-radius: 50%; color: #e5efb9; background: radial-gradient(circle, rgba(151, 185, 103, .78), rgba(61, 93, 60, .82)); box-shadow: 0 0 0 5px rgba(205, 226, 151, .15), 0 0 16px rgba(209, 235, 153, .62), inset 0 0 0 3px rgba(255, 255, 235, .28); font-size: 19px; line-height: 1; transform: translate(-50%, -50%); transition: box-shadow 220ms ease, filter 220ms ease; }
+.garden-checkpoint::before { content: "✧"; }
+.garden-checkpoint::after { position: absolute; inset: -8px; border: 1px solid rgba(230, 241, 183, .6); border-radius: 50%; content: ""; animation: checkpoint-pulse 2.4s ease-out infinite; }
+.garden-checkpoint.is-active { color: #fff1ad; background: radial-gradient(circle, rgba(224, 193, 104, .9), rgba(113, 108, 61, .86)); box-shadow: 0 0 0 6px rgba(242, 222, 146, .2), 0 0 25px rgba(253, 229, 147, .88), inset 0 0 0 3px rgba(255, 255, 235, .42); }
+.garden-checkpoint.is-active::before { content: "✦"; }
+.garden-checkpoint.is-active::after { animation-duration: 1.3s; }
 .puzzle-plate, .puzzle-crate, .puzzle-switch, .puzzle-door { position: absolute; display: block; transform: translate(-50%, -50%); }
 .puzzle-plate { width: 42px; height: 15px; border: 2px solid rgba(58, 76, 47, .82); border-radius: 50%; background: radial-gradient(ellipse, rgba(247, 220, 130, .76), rgba(130, 151, 92, .58) 58%, rgba(62, 82, 54, .7)); box-shadow: 0 0 12px rgba(248, 219, 131, .54), inset 0 0 0 3px rgba(239, 230, 190, .34); transition: filter 180ms ease, box-shadow 180ms ease; }
 .puzzle-plate.is-pressed { filter: brightness(1.35); box-shadow: 0 0 20px 5px rgba(255, 227, 139, .83), inset 0 0 0 3px rgba(255, 248, 207, .7); }
@@ -548,6 +556,13 @@ h2 em { color: #778263; font-weight: 500; }
 	18% { opacity: 1; }
 	100% { opacity: 0; transform: rotate(var(--spark-angle)) translateY(-42px) scale(1.1); }
 }
+
+@keyframes checkpoint-pulse {
+	0% { opacity: .8; transform: scale(.75); }
+	100% { opacity: 0; transform: scale(1.45); }
+}
+
+.motion-paused .garden-checkpoint::after { animation-play-state: paused; }
 
 @media (max-width: 700px) {
 	.welcome { align-items: center; padding: 44px 30px 94px; background-position: 58% center; }

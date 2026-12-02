@@ -23,6 +23,10 @@
 						<span class="menu-button__icon" aria-hidden="true">✳</span>
 						<span>Play</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
 					</button>
+					<button class="menu-button menu-button--continue hidden" id="continue-button" type="button">
+						<span class="menu-button__icon" aria-hidden="true">⌖</span>
+						<span id="continue-label">Continue</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
+					</button>
 					<button class="menu-button" id="settings-button" type="button">
 						<span class="menu-button__icon" aria-hidden="true">☼</span>
 						<span>Settings</span><span class="menu-button__arrow" aria-hidden="true">↗</span>
@@ -83,7 +87,7 @@
 			</div>
 			<ul class="controls-list">
 				<li><span class="controls-list__icon" aria-hidden="true">✳</span><span><strong>Grow your bonsai</strong><small>Click or tap anywhere in the garden to add a leaf.</small></span></li>
-				<li><span class="controls-list__icon" aria-hidden="true">↑</span><span><strong>Explore the garden</strong><small>Use WASD, the arrow keys, or the direction pad. Follow stepping stones across the ponds.</small></span></li>
+				<li><span class="controls-list__icon" aria-hidden="true">↑</span><span><strong>Explore the garden</strong><small>Use WASD, the arrow keys, or the direction pad. Reach each glowing waystone to save your progress and continue later.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">↗</span><span><strong>Solve garden puzzles</strong><small>Walk into blocks to push them onto glowing plates. Stand near a lever and press E or Space, or click it. Set every plate and lever to open the door.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">✦</span><span><strong>Gather garden treasures</strong><small>Walk over golden coins, fallen leaves, and glowing seeds to collect them.</small></span></li>
 				<li><span class="controls-list__icon" aria-hidden="true">♡</span><span><strong>Keep Moss safe</strong><small>Steer around rocks, fallen logs, thorn patches, and roaming critters. Touching a critter costs a heart.</small></span></li>
@@ -130,6 +134,7 @@
 						<div class="garden__collectibles" id="garden-collectibles" aria-hidden="true"></div>
 						<div class="garden__enemies" id="garden-enemies" aria-label="Garden critters"></div>
 						<div class="garden__puzzles" id="garden-puzzles" aria-label="Switches, pressure plates, movable blocks, and garden door"></div>
+						<div class="garden__checkpoints" id="garden-checkpoints" aria-label="Garden checkpoints"></div>
 						<div class="garden__damage-effects" id="garden-damage-effects" aria-hidden="true"></div>
 						<div class="player" id="player" aria-label="Moss, your little garden keeper">
 							<span class="player__shadow" aria-hidden="true"></span>
@@ -180,6 +185,7 @@
 			<footer class="game__footer"><span id="level-footer">LEVEL 1 · THE GENTLE GROVE</span><span id="garden-message">Follow the path to the garden gate.</span></footer>
 			<p class="visually-hidden" id="collection-announcement" aria-live="polite" aria-atomic="true"></p>
 			<p class="visually-hidden" id="health-announcement" aria-live="assertive" aria-atomic="true"></p>
+			<p class="visually-hidden" id="checkpoint-announcement" aria-live="polite" aria-atomic="true"></p>
 		</section>
 	</main>
 </body>
