@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#18372d">
+	<title>Bonsai Pantograph</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+	<link rel="stylesheet" href="style.css">
+	<script src="script.js" defer></script>
+</head>
+<body>
+	<main class="screen" id="screen">
+		<section class="welcome" id="welcome" aria-labelledby="game-title">
+			<div class="welcome__content">
+				<p class="eyebrow"><span class="eyebrow__mark" aria-hidden="true">✳</span> A little garden of your own</p>
+				<h1 id="game-title">Bonsai<br><span>Pantograph</span></h1>
+				<p class="intro">Take a breath. Tend a tiny tree.<br>See what grows when you slow down.</p>
+				<button class="button button--light" id="play-button" type="button">
+					<span>Play game</span><span class="button__arrow" aria-hidden="true">↗</span>
+				</button>
+				<p class="quiet-note">A quiet moment, made by you</p>
+			</div>
+			<div class="welcome__stamp" aria-hidden="true"><span>GROW</span><span>AT YOUR</span><span>OWN PACE</span></div>
+			<div class="welcome__footer"><span>01 — A pocket-sized escape</span><span>EST. IN THE GARDEN</span></div>
+		</section>
+
+		<section class="game hidden" id="game" aria-labelledby="game-heading" aria-hidden="true">
+			<header class="game__header">
+				<button class="icon-button" id="home-button" type="button" aria-label="Back to start screen" title="Back to start">←</button>
+				<p class="game__wordmark">Bonsai <span>Pantograph</span></p>
+				<button class="text-button" id="reset-button" type="button">Start over</button>
+			</header>
+			<div class="game__body">
+				<div class="game__copy">
+					<p class="eyebrow eyebrow--dark"><span class="eyebrow__mark" aria-hidden="true">✳</span> Your little garden</p>
+					<h2 id="game-heading">A tree takes<br><em>its own time.</em></h2>
+					<p class="game__instructions" id="game-instructions">Click the garden to help your bonsai grow.</p>
+					<div class="growth-status"><span class="growth-status__dot"></span><span id="growth-count">0 leaves grown</span></div>
+				</div>
+				<div class="garden" id="garden" role="application" aria-label="Interactive bonsai garden. Click or tap to grow leaves.">
+					<canvas id="bonsai-canvas" aria-hidden="true"></canvas>
+					<span class="garden__hint" id="garden-hint">Tap anywhere to grow</span>
+					<span class="garden__ground" aria-hidden="true"></span>
+				</div>
+			</div>
+			<footer class="game__footer"><span>GROW AT YOUR OWN PACE</span><span id="garden-message">Every little leaf counts.</span></footer>
+		</section>
+	</main>
+</body>
+</html>
