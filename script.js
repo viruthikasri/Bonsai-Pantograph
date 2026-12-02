@@ -27,7 +27,12 @@ const leafPalettes = {
 let leaves = [];
 let currentPalette = paletteSelect.value;
 let playerPosition;
+let movementFrame = 0;
+let lastMovementFrame = 0;
 let walkTimer;
+const heldKeys = new Set();
+const heldPadDirections = new Set();
+const padStartPositions = new Map();
 
 const movementKeys = {
 	ArrowUp: "up",
@@ -39,6 +44,13 @@ const movementKeys = {
 	ArrowRight: "right",
 	KeyD: "right"
 };
+const movementVectors = {
+	up: [0, 1],
+	down: [0, -1],
+	left: [-1, 0],
+	right: [1, 0]
+};
+const movementSpeed = 190;
 
 function showGame(isPlaying) {
 	welcome.classList.toggle("hidden", isPlaying);
@@ -48,46 +60,120 @@ function showGame(isPlaying) {
 		layoutPlayer();
 		drawBonsai();
 		garden.focus({ preventScroll: true });
+	} else {
+		stopPlayerMovement();
 	}
 }
 
 function layoutPlayer() {
-	const bounds = garden.getBoundingClientRect();
-	if (!bounds.width || !bounds.height) return;
+	const width = garden.clientWidth;
+	const height = garden.clientHeight;
+	if (!width || !height) return;
 
-	const playerWidth = player.getBoundingClientRect().width;
+	const playerBounds = player.getBoundingClientRect();
 	if (!playerPosition) {
 		playerPosition = {
-			x: bounds.width * .08,
-			y: bounds.height * .18
+			x: width * .08,
+			y: height * .18
 		};
 	}
-	playerPosition.x = Math.max(4, Math.min(playerPosition.x, bounds.width - playerWidth - 4));
-	playerPosition.y = Math.max(bounds.height * .12, Math.min(playerPosition.y, bounds.height * .32));
-	player.style.left = `${playerPosition.x}px`;
-	player.style.bottom = `${playerPosition.y}px`;
+	playerPosition.x = Math.max(4, Math.min(playerPosition.x, width - playerBounds.width - 4));
+	playerPosition.y = Math.max(4, Math.min(playerPosition.y, height - playerBounds.height - 4));
+	player.style.transform = `translate3d(${playerPosition.x}px, ${-playerPosition.y}px, 0)`;
 }
 
-function movePlayer(direction) {
-	if (game.classList.contains("hidden")) return;
-	layoutPlayer();
+function activeMovementDirections() {
+	const directions = new Set(heldPadDirections);
+	heldKeys.forEach((code) => {
+		if (movementKeys[code]) directions.add(movementKeys[code]);
+	});
+	return directions;
+}
 
-	const step = Math.max(12, Math.min(20, garden.clientWidth * .035));
-	if (direction === "up") playerPosition.y += step;
-	if (direction === "down") playerPosition.y -= step;
-	if (direction === "left") {
-		playerPosition.x -= step;
-		player.classList.add("player--facing-left");
-	}
-	if (direction === "right") {
-		playerPosition.x += step;
-		player.classList.remove("player--facing-left");
-	}
+function movePlayerStep(direction, distance = 20) {
+	layoutPlayer();
+	const [horizontal, vertical] = movementVectors[direction];
+	const magnitude = Math.hypot(horizontal, vertical);
+	playerPosition.x += horizontal * distance / magnitude;
+	playerPosition.y += vertical * distance / magnitude;
+	if (horizontal < 0) player.classList.add("player--facing-left");
+	if (horizontal > 0) player.classList.remove("player--facing-left");
 	layoutPlayer();
 
 	player.classList.add("is-walking");
 	window.clearTimeout(walkTimer);
-	walkTimer = window.setTimeout(() => player.classList.remove("is-walking"), 320);
+	walkTimer = window.setTimeout(() => {
+		if (!activeMovementDirections().size) player.classList.remove("is-walking");
+	}, 180);
+}
+
+function updatePlayerMovement(timestamp) {
+	movementFrame = 0;
+	if (game.classList.contains("hidden")) {
+		stopPlayerMovement();
+		return;
+	}
+
+	const directions = activeMovementDirections();
+	if (!directions.size) {
+		lastMovementFrame = 0;
+		player.classList.remove("is-walking");
+		return;
+	}
+
+	const [horizontal, vertical] = [...directions].reduce(
+		([x, y], direction) => [x + movementVectors[direction][0], y + movementVectors[direction][1]],
+		[0, 0]
+	);
+	const magnitude = Math.hypot(horizontal, vertical);
+	if (!magnitude) {
+		lastMovementFrame = timestamp;
+		player.classList.remove("is-walking");
+		movementFrame = window.requestAnimationFrame(updatePlayerMovement);
+		return;
+	}
+
+	if (horizontal < 0) player.classList.add("player--facing-left");
+	if (horizontal > 0) player.classList.remove("player--facing-left");
+	player.classList.add("is-walking");
+
+	if (lastMovementFrame) {
+		const elapsed = Math.min((timestamp - lastMovementFrame) / 1000, .05);
+		const distance = movementSpeed * elapsed / magnitude;
+		playerPosition.x += horizontal * distance;
+		playerPosition.y += vertical * distance;
+		layoutPlayer();
+	}
+	lastMovementFrame = timestamp;
+	movementFrame = window.requestAnimationFrame(updatePlayerMovement);
+}
+
+function startPlayerMovement() {
+	if (!movementFrame) movementFrame = window.requestAnimationFrame(updatePlayerMovement);
+}
+
+function stopPlayerMovement() {
+	heldKeys.clear();
+	heldPadDirections.clear();
+	if (movementFrame) window.cancelAnimationFrame(movementFrame);
+	movementFrame = 0;
+	lastMovementFrame = 0;
+	player.classList.remove("is-walking");
+}
+
+function handleMovementKeyDown(event) {
+	const direction = movementKeys[event.code];
+	if (!direction || game.classList.contains("hidden") || document.querySelector("dialog[open]")) return;
+	if (event.target.closest("input, select, textarea, [contenteditable='true']")) return;
+
+	event.preventDefault();
+	heldKeys.add(event.code);
+	startPlayerMovement();
+}
+
+function handleMovementKeyUp(event) {
+	if (!movementKeys[event.code]) return;
+	heldKeys.delete(event.code);
 }
 
 function resizeCanvas() {
@@ -199,16 +285,36 @@ garden.addEventListener("click", growTree);
 garden.addEventListener("pointerdown", (event) => {
 	if (!event.target.closest(".garden__direction")) garden.focus({ preventScroll: true });
 });
-garden.addEventListener("keydown", (event) => {
-	const direction = movementKeys[event.code];
-	if (!direction || document.querySelector("dialog[open]")) return;
-	event.preventDefault();
-	movePlayer(direction);
+window.addEventListener("keydown", handleMovementKeyDown);
+window.addEventListener("keyup", handleMovementKeyUp);
+window.addEventListener("blur", stopPlayerMovement);
+document.addEventListener("visibilitychange", () => {
+	if (document.hidden) stopPlayerMovement();
 });
 movementButtons.forEach((button) => {
+	button.addEventListener("pointerdown", (event) => {
+		event.stopPropagation();
+		event.preventDefault();
+		heldPadDirections.add(button.dataset.move);
+		padStartPositions.set(button, { ...playerPosition });
+		button.setPointerCapture(event.pointerId);
+		startPlayerMovement();
+	});
+	const releaseDirection = (event) => {
+		heldPadDirections.delete(button.dataset.move);
+		const startPosition = padStartPositions.get(button);
+		padStartPositions.delete(button);
+		if (button.hasPointerCapture(event.pointerId)) button.releasePointerCapture(event.pointerId);
+		if (startPosition && playerPosition.x === startPosition.x && playerPosition.y === startPosition.y) {
+			movePlayerStep(button.dataset.move);
+		}
+	};
+	button.addEventListener("pointerup", releaseDirection);
+	button.addEventListener("pointercancel", releaseDirection);
+	button.addEventListener("lostpointercapture", releaseDirection);
 	button.addEventListener("click", (event) => {
 		event.stopPropagation();
-		movePlayer(button.dataset.move);
+		if (event.detail === 0) movePlayerStep(button.dataset.move);
 	});
 });
 settingsButton.addEventListener("click", () => settingsDialog.showModal());
