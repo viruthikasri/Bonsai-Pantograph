@@ -332,6 +332,10 @@ const checkpointStorageKey = "bonsai-pantograph-checkpoint-v1";
 let damageTimer;
 let levelComplete = false;
 let currentLevel = 1;
+let cachedTerrainFeatures;
+let cachedTerrainLevel = 0;
+let cachedTerrainWidth = 0;
+let cachedTerrainHeight = 0;
 const pondLayouts = [
 	{ x: .53, y: .22, radiusX: .075, radiusY: .055 },
 	{ x: .79, y: .82, radiusX: .055, radiusY: .045 }
@@ -444,6 +448,13 @@ function activeMovementDirections() {
 }
 
 function terrainFeatures() {
+	if (cachedTerrainFeatures
+		&& cachedTerrainLevel === currentLevel
+		&& cachedTerrainWidth === worldSize.width
+		&& cachedTerrainHeight === worldSize.height) {
+		return cachedTerrainFeatures;
+	}
+
 	const shortSide = Math.min(worldSize.width, worldSize.height);
 	const pondLayoutsForLevel = currentLevel === 3
 		? levelThreePondLayouts
@@ -514,7 +525,11 @@ function terrainFeatures() {
 		halfLength: obstacle.length ? worldSize.width * obstacle.length : 0,
 		thickness: obstacle.thickness ? shortSide * obstacle.thickness : 0
 	}));
-	return { ponds, platforms, obstacles };
+	cachedTerrainLevel = currentLevel;
+	cachedTerrainWidth = worldSize.width;
+	cachedTerrainHeight = worldSize.height;
+	cachedTerrainFeatures = { ponds, platforms, obstacles };
+	return cachedTerrainFeatures;
 }
 
 function updateCollectionCounts() {
@@ -1643,7 +1658,7 @@ function resizeCanvas() {
 	world.style.height = `${worldSize.height}px`;
 	canvas.style.width = `${worldSize.width}px`;
 	canvas.style.height = `${worldSize.height}px`;
-	const pixelRatio = window.devicePixelRatio || 1;
+	const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 	canvas.width = Math.round(worldSize.width * pixelRatio);
 	canvas.height = Math.round(worldSize.height * pixelRatio);
 	context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -2559,9 +2574,20 @@ function drawBonsai() {
 	context.save();
 	context.translate(width * .25 - 250 * scale, height * .58 - groundY);
 	context.scale(scale, scale);
+	context.fillStyle = "rgba(36, 44, 31, .2)";
+	context.beginPath();
+	context.ellipse(250, groundY / scale + 54, 72, 12, 0, 0, Math.PI * 2);
+	context.fill();
 
 	context.lineCap = "round";
-	context.strokeStyle = "#66533d";
+	const bark = context.createLinearGradient(238, 0, 263, 0);
+	bark.addColorStop(0, "#4e4934");
+	bark.addColorStop(.48, "#806548");
+	bark.addColorStop(1, "#574a36");
+	context.strokeStyle = bark;
+	context.shadowColor = "rgba(35, 44, 31, .25)";
+	context.shadowBlur = 9;
+	context.shadowOffsetY = 3;
 	context.lineWidth = 13;
 	context.beginPath();
 	context.moveTo(250, groundY / scale);
@@ -2585,14 +2611,37 @@ function drawBonsai() {
 		[169, 148, 29], [194, 103, 27], [211, 132, 27], [301, 88, 31],
 		[329, 138, 30], [343, 153, 23], [184, 163, 22], [287, 119, 26]
 	];
-	context.fillStyle = "#62764f";
-	for (const [x, y, radius] of clusters) {
+	const canopy = currentLevel === 2
+		? ["#536f59", "#668269", "#85916d"]
+		: currentLevel === 3 ? ["#69734d", "#8b8757", "#a58b5b"] : ["#526b49", "#6f8253", "#899365"];
+	context.shadowBlur = 11;
+	for (const [index, [x, y, radius]] of clusters.entries()) {
+		const highlight = canopy[index % canopy.length];
+		const shade = canopy[(index + 1) % canopy.length];
+		const foliage = context.createRadialGradient(
+			x - radius * .3, y - radius * .35, radius * .08,
+			x, y, radius * 1.15
+		);
+		foliage.addColorStop(0, highlight);
+		foliage.addColorStop(1, shade);
+		context.fillStyle = foliage;
 		context.beginPath();
 		context.ellipse(x, y, radius, radius * .72, -.2, 0, Math.PI * 2);
 		context.fill();
+		context.shadowBlur = 0;
+		context.fillStyle = "rgba(236, 226, 174, .18)";
+		context.beginPath();
+		context.ellipse(x - radius * .24, y - radius * .23, radius * .33, radius * .13, -.28, 0, Math.PI * 2);
+		context.fill();
+		context.shadowBlur = 11;
 	}
 
-	context.fillStyle = "#b87355";
+	context.shadowBlur = 0;
+	const pot = context.createLinearGradient(205, 0, 295, 0);
+	pot.addColorStop(0, "#995f49");
+	pot.addColorStop(.45, "#c07d5c");
+	pot.addColorStop(1, "#895541");
+	context.fillStyle = pot;
 	context.beginPath();
 	context.moveTo(205, groundY / scale);
 	context.lineTo(295, groundY / scale);
@@ -2602,6 +2651,8 @@ function drawBonsai() {
 	context.fill();
 	context.fillStyle = "#e4b58b";
 	context.fillRect(201, groundY / scale, 98, 8);
+	context.fillStyle = "rgba(244, 209, 157, .38)";
+	context.fillRect(207, groundY / scale + 11, 3, 29);
 	context.restore();
 
 	leaves.forEach(({ x, y, color, size }) => {
