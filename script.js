@@ -9,8 +9,21 @@ const context = canvas.getContext("2d");
 const growthCount = document.querySelector("#growth-count");
 const gardenMessage = document.querySelector("#garden-message");
 const gardenHint = document.querySelector("#garden-hint");
+const settingsButton = document.querySelector("#settings-button");
+const controlsButton = document.querySelector("#controls-button");
+const settingsDialog = document.querySelector("#settings-dialog");
+const controlsDialog = document.querySelector("#controls-dialog");
+const motionToggle = document.querySelector("#motion-toggle");
+const paletteSelect = document.querySelector("#palette-select");
+
+const leafPalettes = {
+	garden: ["#738b59", "#84966a", "#9ba577", "#bd9b68"],
+	autumn: ["#bb7545", "#d39750", "#d8b46b", "#9d704b"],
+	blossom: ["#c77d87", "#d99ca0", "#b981a3", "#d6b77c"]
+};
 
 let leaves = [];
+let currentPalette = paletteSelect.value;
 
 function showGame(isPlaying) {
 	welcome.classList.toggle("hidden", isPlaying);
@@ -98,7 +111,7 @@ function growTree(event) {
 	const y = event.clientY - bounds.top;
 	if (y > bounds.height * .76 || y < bounds.height * .08) return;
 
-	const colors = ["#738b59", "#84966a", "#9ba577", "#bd9b68"];
+	const colors = leafPalettes[currentPalette];
 	leaves.push({
 		x,
 		y,
@@ -123,6 +136,22 @@ playButton.addEventListener("click", () => showGame(true));
 homeButton.addEventListener("click", () => showGame(false));
 resetButton.addEventListener("click", resetGarden);
 garden.addEventListener("click", growTree);
+settingsButton.addEventListener("click", () => settingsDialog.showModal());
+controlsButton.addEventListener("click", () => controlsDialog.showModal());
+document.querySelectorAll("[data-close-dialog]").forEach((button) => {
+	button.addEventListener("click", () => button.closest("dialog").close());
+});
+document.querySelectorAll("dialog").forEach((dialog) => {
+	dialog.addEventListener("click", (event) => {
+		if (event.target === dialog) dialog.close();
+	});
+});
+motionToggle.addEventListener("change", () => {
+	document.body.classList.toggle("motion-paused", !motionToggle.checked);
+});
+paletteSelect.addEventListener("change", () => {
+	currentPalette = paletteSelect.value;
+});
 window.addEventListener("resize", resizeCanvas);
 
 if ("ResizeObserver" in window) {
